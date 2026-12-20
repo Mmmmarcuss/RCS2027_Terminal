@@ -1,169 +1,199 @@
 {
-  "description": "消息名与方向清单；编解码实现尚未完成。频率/角色/落点需逐条核验后填写。",
+  "description": "2027 V1.0.0 表 2-1。implemented 表示有收发路径，provisional 表示线格式待核验。",
   "contractVersion": 1,
-  "verifiedSchemaSubset": [
-    "RobotDynamicStatus"
-  ],
   "topics": [
     {
       "name": "KeyboardMouseControl",
       "direction": "terminal_to_server",
-      "implemented": false
+      "implemented": true,
+      "section": "2.2.1"
     },
     {
       "name": "CustomControl",
       "direction": "terminal_to_server",
-      "implemented": false
+      "implemented": true,
+      "section": "2.2.2"
     },
     {
       "name": "GameStatus",
       "direction": "server_to_terminal",
-      "implemented": false
+      "implemented": true,
+      "section": "2.2.3"
     },
     {
       "name": "GlobalUnitStatus",
       "direction": "server_to_terminal",
-      "implemented": false
+      "implemented": true,
+      "section": "2.2.4"
     },
     {
       "name": "GlobalLogisticsStatus",
       "direction": "server_to_terminal",
-      "implemented": false
+      "implemented": true,
+      "section": "2.2.5"
     },
     {
       "name": "GlobalSpecialMechanism",
       "direction": "server_to_terminal",
-      "implemented": false
+      "implemented": true,
+      "section": "2.2.6"
     },
     {
       "name": "Event",
       "direction": "server_to_terminal",
-      "implemented": false
+      "implemented": true,
+      "section": "2.2.7"
     },
     {
       "name": "RobotInjuryStat",
       "direction": "server_to_terminal",
-      "implemented": false
+      "implemented": true,
+      "section": "2.2.8"
     },
     {
       "name": "RobotRespawnStatus",
       "direction": "server_to_terminal",
-      "implemented": false
+      "implemented": true,
+      "section": "2.2.9"
     },
     {
       "name": "RobotStaticStatus",
       "direction": "server_to_terminal",
-      "implemented": false
+      "implemented": true,
+      "section": "2.2.10"
     },
     {
       "name": "RobotDynamicStatus",
       "direction": "server_to_terminal",
-      "implemented": false
+      "implemented": true,
+      "section": "2.2.11"
     },
     {
       "name": "RobotModuleStatus",
       "direction": "server_to_terminal",
-      "implemented": false
+      "implemented": true,
+      "section": "2.2.12"
     },
     {
       "name": "RobotPosition",
       "direction": "server_to_terminal",
-      "implemented": false
+      "implemented": true,
+      "section": "2.2.13"
     },
     {
       "name": "Buff",
       "direction": "server_to_terminal",
-      "implemented": false
+      "implemented": true,
+      "section": "2.2.14"
     },
     {
       "name": "PenaltyInfo",
       "direction": "server_to_terminal",
-      "implemented": false
+      "implemented": true,
+      "section": "2.2.15"
     },
     {
       "name": "RobotPathPlanInfo",
       "direction": "server_to_terminal",
-      "implemented": false
+      "implemented": true,
+      "section": "2.2.16"
     },
     {
       "name": "MapClickInfo",
       "direction": "server_to_terminal",
-      "implemented": false
+      "implemented": true,
+      "section": "2.2.17"
     },
     {
       "name": "MapClickCmd",
       "direction": "terminal_to_server",
-      "implemented": false
+      "implemented": true,
+      "section": "2.2.18"
     },
     {
       "name": "RadarInfoToClient",
       "direction": "server_to_terminal",
-      "implemented": false
+      "implemented": true,
+      "section": "2.2.19",
+      "provisional": true
     },
     {
       "name": "CustomByteBlock",
       "direction": "server_to_terminal",
-      "implemented": false
+      "implemented": true,
+      "section": "2.2.20"
     },
     {
       "name": "AssemblyCommand",
       "direction": "terminal_to_server",
-      "implemented": false
+      "implemented": true,
+      "section": "2.2.21"
     },
     {
       "name": "TechCoreMotionStateSync",
       "direction": "server_to_terminal",
-      "implemented": false
+      "implemented": true,
+      "section": "2.2.22"
     },
     {
       "name": "RobotPerformanceSelectionCommand",
       "direction": "terminal_to_server",
-      "implemented": false
+      "implemented": true,
+      "section": "2.2.23"
     },
     {
       "name": "RobotPerformanceSelectionSync",
       "direction": "server_to_terminal",
-      "implemented": false
+      "implemented": true,
+      "section": "2.2.24"
     },
     {
       "name": "CommonCommand",
       "direction": "terminal_to_server",
-      "implemented": false
+      "implemented": true,
+      "section": "2.2.25"
     },
     {
       "name": "RuneActivateCommand",
       "direction": "terminal_to_server",
-      "implemented": false
+      "implemented": true,
+      "section": "2.2.26"
     },
     {
       "name": "RuneStatusSync",
       "direction": "server_to_terminal",
-      "implemented": false
+      "implemented": true,
+      "section": "2.2.27"
     },
     {
       "name": "SentryStatusSync",
       "direction": "server_to_terminal",
-      "implemented": false
+      "implemented": true,
+      "section": "2.2.28"
     },
     {
       "name": "DartCommand",
       "direction": "terminal_to_server",
-      "implemented": false
+      "implemented": true,
+      "section": "2.2.29"
     },
     {
       "name": "DartSelectTargetStatusSync",
       "direction": "server_to_terminal",
-      "implemented": false
+      "implemented": true,
+      "section": "2.2.30"
     },
     {
       "name": "SentryCtrlCommand",
       "direction": "terminal_to_server",
-      "implemented": false
+      "implemented": true,
+      "section": "2.2.31"
     },
     {
       "name": "SentryCtrlResult",
       "direction": "server_to_terminal",
-      "implemented": false
+      "implemented": true,
+      "section": "2.2.32"
     }
   ]
 }

@@ -1,4 +1,4 @@
-// 用途：选择离线或本机模拟配置并启动 Qt 应用。
+// 用途：选择运行配置并启动 Qt 应用。
 // 开发说明：--smoke-test 只检查离线窗口，客户端不自动启动模拟器。
 #include "AppBootstrap.h"
 #include <QCommandLineParser>
@@ -10,7 +10,7 @@ int main(int argc, char** argv) {
     QCommandLineParser parser;
     parser.addHelpOption();
     parser.addOption({"simulate", "Use the bundled loopback MQTT profile."});
-    parser.addOption({"config", "Use a local simulation profile.", "path"});
+    parser.addOption({"config", "Use a simulation or competition profile.", "path"});
     parser.addOption({"smoke-test", "Open the offline window briefly."});
     parser.process(qtApplication);
     if (parser.isSet("simulate") + parser.isSet("config") + parser.isSet("smoke-test") > 1

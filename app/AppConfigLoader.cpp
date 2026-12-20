@@ -1,4 +1,4 @@
-// 用途：启动前检查配置文件和模拟端点。
+// 用途：启动前检查配置文件和MQTT 端点。
 // 开发说明：无效的机器人编号、超时或端口直接报错，避免静默连接错误的数据源。
 #include "AppConfigLoader.h"
 #include <QFile>
@@ -13,10 +13,11 @@ OperationResult<AppConfig> AppConfigLoader::load(const QString& path) {
     if (path.isEmpty()) return ConfigResult::success(config);
     QFile file(path);
     if (!file.open(QIODevice::ReadOnly))
-        return ConfigResult::failure({OperationErrorCode::IoError, "Cannot open simulation config"});
+        return ConfigResult::failure({OperationErrorCode::IoError, "Cannot open config"});
     const auto profile = QJsonDocument::fromJson(file.readAll()).object();
-    if (profile.value("mode").toString() != "simulation" || !profile.value("networkEnabled").isBool())
-        return ConfigResult::failure({OperationErrorCode::InvalidArgument, "Expected simulation mode and networkEnabled"});
+    const bool competition = profile.value("mode").toString() == "competition";
+    if ((!competition && profile.value("mode").toString() != "simulation") || !profile.value("networkEnabled").isBool())
+        return ConfigResult::failure({OperationErrorCode::InvalidArgument, "Invalid mode or networkEnabled"});
     config.networkEnabled = profile.value("networkEnabled").toBool();
     const auto mqtt = profile.value("mqtt").toObject();
     const int port = mqtt.value("port").toInt();
@@ -25,15 +26,19 @@ OperationResult<AppConfig> AppConfigLoader::load(const QString& path) {
     const int timeout = profile.value(profile.contains("robotFieldTimeoutMs")
         ? "robotFieldTimeoutMs" : "healthTimeoutMs").toInt();
     const auto clientId = mqtt.value("clientId").toString().trimmed();
-    if (mqtt.value("host").toString() != "127.0.0.1" || port <= 0 || port > 65535 || clientId.isEmpty()
+    const auto host = mqtt.value("host").toString();
+    const bool validHost = competition
+        ? config.networkEnabled && host == "192.168.12.1" && port == 3333 && clientId == QString::number(robotId)
+        : host == "127.0.0.1";
+    if (!validHost || port <= 0 || port > 65535 || clientId.isEmpty()
         || robotId <= 0 || robotId > std::numeric_limits<std::uint32_t>::max() || timeout <= 0)
-        return ConfigResult::failure({OperationErrorCode::InvalidArgument, "Check loopback MQTT settings, boundRobotId and robotFieldTimeoutMs"});
+        return ConfigResult::failure({OperationErrorCode::InvalidArgument, "Check MQTT settings, boundRobotId and robotFieldTimeoutMs"});
     auto& endpoint = config.mqttEndpoint;
-    endpoint.host = "127.0.0.1";
+    endpoint.host = host.toStdString();
     endpoint.port = static_cast<std::uint16_t>(port);
     endpoint.clientId = clientId.toStdString();
     endpoint.session.boundRobotId.value = static_cast<std::uint32_t>(robotId);
-    endpoint.session.runMode = RunMode::Simulation;
+    endpoint.session.runMode = competition ? RunMode::Competition : RunMode::Simulation;
     config.robotFieldTimeout = Milliseconds(timeout);
     return ConfigResult::success(config);
 }

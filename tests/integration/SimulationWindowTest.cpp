@@ -117,10 +117,49 @@ int main(int argc, char** argv) {
     if (!expect("0", QStringLiteral("有效"), 6500)) return 35;
     if (labelText("currentHeatStatus") != QStringLiteral("有效") || labelText("currentHeatLabel") != "16.5"
         || labelText("canRemoteAmmoLabel") != QStringLiteral("否")) return 36;
+    auto& panel = appBootstrap.messagePanel();
+    if (panel.incoming().size() != 23 || panel.outgoing().size() != 9) return 40;
+    for (const auto& name : panel.incoming()) {
+        const auto text = panel.latest(name);
+        if (!text.contains("\":")) {
+            qWarning() << "Missing fields" << name << text;
+            return 41;
+        }
+    }
+    if (panel.send("CommonCommand", R"({"cmd_type":1,"param":9})")
+        || panel.send("CustomControl", R"({"data":[256]})")
+        || panel.send("GameStatus", "{}")) return 42;
+    for (const auto& name : panel.outgoing()) {
+        if (!panel.send(name, panel.sample(name))) {
+            qWarning() << name << panel.delivery();
+            return 43;
+        }
+    }
+    if (!waitUntil([&] { return panel.delivery().contains("Broker"); }, 1000)) return 47;
+    if (panel.send("MapClickCmd", panel.sample("MapClickCmd"))) return 44;
+    QByteArray log;
+    if (!waitUntil([&] {
+        log += simulator.readAllStandardError();
+        for (const auto& name : panel.outgoing())
+            if (!log.contains("received " + name.toUtf8() + " {")) return false;
+        return true;
+    }, 2000)) {
+        qWarning() << log << panel.delivery();
+        return 45;
+    }
+    QThread::msleep(20);
+    if (panel.startStream("CommonCommand", panel.sample("CommonCommand"))) return 48;
+    if (!panel.startStream("CustomControl", panel.sample("CustomControl"))) return 49;
+    if (!waitUntil([&] {
+        log += simulator.readAllStandardError();
+        return log.count("received CustomControl ") >= 4;
+    }, 1000)) return 50;
+    panel.stopStream();
     simulator.stop();
     if (!expect("0", QStringLiteral("已过期")) || !connected()) return 10;
     broker.stop();
     if (!waitUntil([&] { return !connected(); })) return 11;
+    if (panel.send("CommonCommand", panel.sample("CommonCommand"))) return 46;
     if (!startBroker() || !waitUntil(connected, 8000)) return 12;
     if (!expect("0", QStringLiteral("已过期"))) return 13;
     simulator.start(args[2], {portText});

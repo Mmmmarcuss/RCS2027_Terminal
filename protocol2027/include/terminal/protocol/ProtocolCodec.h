@@ -1,4 +1,4 @@
-// 用途：检查模拟消息身份并解析 RobotDynamicStatus 的 13 个可选字段。
+// 用途：验证正式与模拟下行消息，编码九类上行指令。
 // 开发说明：对外接口见下方声明，实现放在对应的 cpp 文件。
 #pragma once
 #include "terminal/interfaces/IOfficialProtocolCodec.h"

@@ -1,5 +1,5 @@
-// 用途：将本机模拟配置转换为公共连接参数。
-// 开发说明：没有显式选择配置时保持离线，正式通信待协议核验后开放。
+// 用途：将指定配置转换为公共连接参数。
+// 开发说明：没有显式选择配置时保持离线，正式通信必须显式启用。
 #pragma once
 #include "terminal/MqttTransportTypes.h"
 #include <QString>

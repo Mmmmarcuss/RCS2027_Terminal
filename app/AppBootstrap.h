@@ -2,6 +2,7 @@
 // 开发说明：按依赖顺序声明成员，让界面先于展示模型销毁。
 #pragma once
 #include "AppConfigLoader.h"
+#include "MessagePanel.h"
 #include "terminal/protocol/ProtocolCodec.h"
 #include "terminal/state_management/StateReader.h"
 #include "terminal/transport/MqttTransport.h"
@@ -14,6 +15,7 @@ namespace terminal::app {
 class AppBootstrap {
 public:
     ~AppBootstrap();
+    MessagePanel& messagePanel() { return messagePanel_; }
     bool start(const AppConfig& config);
 private:
     void receiveMessage(const ReceivedMqttMessage& message);
@@ -24,6 +26,7 @@ private:
     view_models::LinkStatusViewModel linkStatusViewModel_;
     SubscriptionId subscriptionId_ = 0;
     transport::MqttTransport mqttTransport_;
+    MessagePanel messagePanel_;
     QTimer expiryTimer_;
     QQmlApplicationEngine qmlEngine_;
 };

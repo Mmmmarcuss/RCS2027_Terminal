@@ -1,10 +1,11 @@
-// 用途：管理本机 MQTT 订阅、连接代次和断线重试。
+// 用途：管理MQTT 订阅、连接代次和断线重试。
 // 开发说明：对外接口见下方声明，实现放在对应的 cpp 文件。
 #pragma once
 #include "terminal/interfaces/IMqttTransport.h"
 #include <QMqttClient>
 #include <QTimer>
 #include <memory>
+#include <map>
 
 namespace terminal::transport {
 class MqttTransport final : public IMqttTransport {
@@ -27,6 +28,9 @@ private:
     std::unique_ptr<QMqttClient> mqttClient_;
     QTimer reconnectTimer_;
     SessionGeneration sessionGeneration_ = 0;
+    void cancelPending();
+    std::map<qint32, RequestId> pending_;
+    std::map<std::string, MonotonicTimePoint> nextAllowed_;
     bool isRunning_ = false;
 };
 }

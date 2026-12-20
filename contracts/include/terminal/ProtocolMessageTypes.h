@@ -15,6 +15,10 @@ namespace terminal {
 struct FieldDecodeError { std::string fieldName; Error error; };
 struct RobotCustomPayload { RobotId robotId; DataSourceInfo sourceInfo; ByteBuffer data; };
 struct DecodedMessageContents {
+    // 单包字段保留 optional 的缺省语义。原始数据供回放和雷达格式核对。
+    std::string messageName;
+    std::string fieldsJson;
+    ByteBuffer rawPayload;
     std::vector<StateUpdate> stateUpdates;
     std::vector<TerminalEvent> events;
     std::vector<FieldDecodeError> fieldErrors;

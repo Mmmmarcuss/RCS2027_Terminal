@@ -6,6 +6,6 @@ target_include_directories(terminal_message_schema PUBLIC include "${CMAKE_CURRE
 target_link_libraries(terminal_message_schema PUBLIC Qt6::Protobuf)
 qt_add_protobuf(terminal_message_schema PROTO_FILES proto/robomaster2027.proto)
 
-add_library(terminal_protocol2027 STATIC src/ProtocolCodec.cpp)
+add_library(terminal_protocol2027 STATIC src/ProtocolCodec.cpp src/CommandEncoder.cpp)
 target_include_directories(terminal_protocol2027 PUBLIC include)
 target_link_libraries(terminal_protocol2027 PUBLIC terminal::contracts PRIVATE terminal_message_schema)

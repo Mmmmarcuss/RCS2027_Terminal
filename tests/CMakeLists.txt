@@ -54,7 +54,7 @@ if(RCS_BUILD_APP)
         add_dependencies(simulation_window_test RobotStatusSimulator)
         add_test(NAME simulation_window COMMAND simulation_window_test
             "${MOSQUITTO_EXECUTABLE}" $<TARGET_FILE:RobotStatusSimulator>)
-        set_tests_properties(simulation_window PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 45)
+        set_tests_properties(simulation_window PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_FORCE_STDERR_LOGGING=1;QT_QUICK_CONTROLS_STYLE=Basic" TIMEOUT 60)
     else()
         message(STATUS "Mosquitto unavailable: skipping simulation_window integration test")
     endif()

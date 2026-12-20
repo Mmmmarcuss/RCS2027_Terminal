@@ -5,4 +5,4 @@ add_library(terminal_transport_mqtt STATIC
 )
 target_link_libraries(terminal_transport_mqtt PUBLIC terminal::contracts)
 target_include_directories(terminal_transport_mqtt PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include")
-target_link_libraries(terminal_transport_mqtt PUBLIC Qt6::Mqtt)
+target_link_libraries(terminal_transport_mqtt PUBLIC Qt6::Mqtt PRIVATE terminal_message_schema)

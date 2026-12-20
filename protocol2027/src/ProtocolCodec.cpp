@@ -1,97 +1,192 @@
-// 用途：检查模拟消息身份并解析 RobotDynamicStatus 的 13 个可选字段。
-// 开发说明：修改行为时同步检查模块测试和公共契约。
+// 用途：校验来源并按表 2-1 分派下行消息，保留单包字段和原始字节。
+// 开发说明：通用面板使用 Protobuf JSON，专用状态与事件继续走强类型接口。
 #include "terminal/protocol/ProtocolCodec.h"
 #include "terminal/protocol/MqttTopicRegistry.h"
 #include "robomaster2027.qpb.h"
 #include <QProtobufSerializer>
+#include <QProtobufJsonSerializer>
+#include <algorithm>
 #include <cmath>
 
-namespace terminal::protocol {
-OperationResult<DecodedMessageContents> ProtocolCodec::decode(const ReceivedMqttMessage& message) const {
-    using DecodeResult = OperationResult<DecodedMessageContents>;
-    if (message.topic != MqttTopicRegistry::simulatedRobotStatus())
-        return DecodeResult::failure({OperationErrorCode::Unsupported, "Unknown topic"});
-    if (message.session.runMode != RunMode::Simulation || !message.session.boundRobotId.value
-        || message.sourceInfo.sourceKind != DataSourceKind::Simulator
-        || message.sourceInfo.sessionGeneration != message.session.sessionGeneration)
-        return DecodeResult::failure({OperationErrorCode::WrongSession, "Invalid simulation session"});
-    if (message.isRetained)
-        return DecodeResult::failure({OperationErrorCode::StaleData, "Retained sample ignored"});
 
-    RobotDynamicStatus status;
+namespace terminal::protocol {
+namespace {
+using DecodeResult = OperationResult<DecodedMessageContents>;
+
+template<class Packet>
+DecodeResult decodePacket(const ReceivedMqttMessage& message, const std::string& name) {
+    Packet status;
     QProtobufSerializer serializer;
     const QByteArray payload(reinterpret_cast<const char*>(message.payload.data()), message.payload.size());
     if (!status.deserialize(&serializer, payload))
-        return DecodeResult::failure({OperationErrorCode::InvalidPayload, "Invalid RobotDynamicStatus"});
+        return DecodeResult::failure({OperationErrorCode::InvalidPayload, "Invalid " + name});
 
     DecodedMessageContents contents;
-    RobotDynamicUpdate robotUpdate;
-    robotUpdate.robotId = message.session.boundRobotId;
-    robotUpdate.sourceInfo = message.sourceInfo;
-    bool hasUpdate = false;
-
-    // 浮点异常只丢弃当前字段，同包中的其他有效值仍然交给状态层。
-    auto readFloat = [&](std::optional<float>& field, float value, const char* fieldName) {
-        if (!std::isfinite(value)) {
-            contents.fieldErrors.push_back({fieldName, {OperationErrorCode::InvalidPayload, "Non-finite float"}});
-            return;
+    contents.messageName = name;
+    contents.rawPayload = message.payload;
+    QProtobufJsonSerializer json;
+    contents.fieldsJson = status.serialize(&json).toStdString();
+    if constexpr (std::is_same_v<Packet, CustomByteBlock>) {
+        if (status.hasData()) {
+            const auto data = status.data();
+            if (data.size() > 300)
+                return DecodeResult::failure({OperationErrorCode::InvalidPayload, "CustomByteBlock > 300 bytes"});
+            contents.customRobotPayload = RobotCustomPayload{message.session.boundRobotId, message.sourceInfo,
+                ByteBuffer(data.begin(), data.end())};
         }
-        field = value;
-        hasUpdate = true;
-    };
-    if (status.hasCurrentHealth()) {
-        robotUpdate.currentHealth = status.currentHealth();
-        hasUpdate = true;
+    } else if constexpr (std::is_same_v<Packet, GameStatus>) {
+        MatchUpdate match;
+        match.sourceInfo = message.sourceInfo;
+        if (status.hasCurrentRound()) match.currentRound = status.currentRound();
+        if (status.hasTotalRounds()) match.totalRounds = status.totalRounds();
+        if (status.hasRedScore()) match.redScore = status.redScore();
+        if (status.hasBlueScore()) match.blueScore = status.blueScore();
+        if (status.hasCurrentStage()) match.stageCode = status.currentStage();
+        if (status.hasStageCountdownSec()) match.remainingSeconds = status.stageCountdownSec();
+        contents.stateUpdates.emplace_back(match);
+    } else if constexpr (std::is_same_v<Packet, RobotPosition>) {
+        RobotPositionUpdate position;
+        position.sourceInfo = message.sourceInfo;
+        position.robotId = message.session.boundRobotId;
+        if (status.hasRobotId()) position.robotId.value = status.robotId();
+        position.coordinateFrame.frameId = "world";
+        if (status.hasX() && status.hasY() && status.hasZ() && std::isfinite(status.x())
+            && std::isfinite(status.y()) && std::isfinite(status.z()))
+            position.position = CartesianPosition{status.x(), status.y(), status.z()};
+        if (status.hasYaw() && std::isfinite(status.yaw()))
+            position.yawRadians = status.yaw() * 3.141592653589793 / 180.0;
+        contents.stateUpdates.emplace_back(position);
+    } else if constexpr (std::is_same_v<Packet, Event> || std::is_same_v<Packet, PenaltyInfo>
+                         || std::is_same_v<Packet, SentryCtrlResult>) {
+        TerminalEvent event;
+        event.sourceInfo = message.sourceInfo;
+        event.description = contents.fieldsJson;
+        if constexpr (std::is_same_v<Packet, Event>) {
+            event.eventType = TerminalEventType::OfficialEvent;
+            if (status.hasEventId()) event.officialEventCode = status.eventId();
+        } else if constexpr (std::is_same_v<Packet, PenaltyInfo>) {
+            event.eventType = TerminalEventType::Penalty;
+            event.severity = EventSeverity::Warning;
+            if (status.hasPenaltyType()) event.officialEventCode = status.penaltyType();
+        } else {
+            event.eventType = TerminalEventType::CommandChanged;
+            if (status.hasCommandId()) event.officialEventCode = status.commandId();
+        }
+        contents.events.push_back(std::move(event));
+    } else if constexpr (std::is_same_v<Packet, RobotPathPlanInfo>) {
+        const auto valid = [](const auto& values) {
+            return values.size() == 49 && std::all_of(values.begin(), values.end(),
+                [](int value) { return value >= -128 && value <= 127; });
+        };
+        if (!valid(status.offsetX()) || !valid(status.offsetY()))
+            return DecodeResult::failure({OperationErrorCode::InvalidPayload, "Invalid path offsets"});
+    } else if constexpr (std::is_same_v<Packet, MapClickInfo>) {
+        if (status.hasRobotId() && status.robotId().size() != 7)
+            return DecodeResult::failure({OperationErrorCode::InvalidPayload, "Expected seven robot IDs"});
+    } else if constexpr (std::is_same_v<Packet, RobotDynamicStatus>) {
+        RobotDynamicUpdate robotUpdate;
+        robotUpdate.robotId = message.session.boundRobotId;
+        robotUpdate.sourceInfo = message.sourceInfo;
+        bool hasUpdate = false;
+
+        // 浮点异常只丢弃当前字段，同包中的其他有效值仍然交给状态层。
+        auto readFloat = [&](std::optional<float>& field, float value, const char* fieldName) {
+            if (!std::isfinite(value)) {
+                contents.fieldErrors.push_back({fieldName, {OperationErrorCode::InvalidPayload, "Non-finite float"}});
+                return;
+            }
+            field = value;
+            hasUpdate = true;
+        };
+        if (status.hasCurrentHealth()) {
+            robotUpdate.currentHealth = status.currentHealth();
+            hasUpdate = true;
+        }
+        if (status.hasCurrentHeat())
+            readFloat(robotUpdate.currentHeat, status.currentHeat(), "current_heat");
+        if (status.hasLastProjectileFireRate())
+            readFloat(robotUpdate.lastProjectileFireRate, status.lastProjectileFireRate(), "last_projectile_fire_rate");
+        if (status.hasReserved()) {
+            robotUpdate.reserved = status.reserved();
+            hasUpdate = true;
+        }
+        if (status.hasCurrentBufferEnergy()) {
+            robotUpdate.currentBufferEnergy = status.currentBufferEnergy();
+            hasUpdate = true;
+        }
+        if (status.hasCurrentExperience()) {
+            robotUpdate.currentExperience = status.currentExperience();
+            hasUpdate = true;
+        }
+        if (status.hasExperienceForUpgrade()) {
+            robotUpdate.experienceForUpgrade = status.experienceForUpgrade();
+            hasUpdate = true;
+        }
+        if (status.hasTotalProjectilesFired()) {
+            robotUpdate.totalProjectilesFired = status.totalProjectilesFired();
+            hasUpdate = true;
+        }
+        if (status.hasRemainingAmmo()) {
+            robotUpdate.remainingAmmo = status.remainingAmmo();
+            hasUpdate = true;
+        }
+        if (status.hasIsOutOfCombat()) {
+            robotUpdate.isOutOfCombat = status.isOutOfCombat();
+            hasUpdate = true;
+        }
+        if (status.hasOutOfCombatCountdown()) {
+            robotUpdate.outOfCombatCountdown = status.outOfCombatCountdown();
+            hasUpdate = true;
+        }
+        if (status.hasCanRemoteHeal()) {
+            robotUpdate.canRemoteHeal = status.canRemoteHeal();
+            hasUpdate = true;
+        }
+        if (status.hasCanRemoteAmmo()) {
+            robotUpdate.canRemoteAmmo = status.canRemoteAmmo();
+            hasUpdate = true;
+        }
+        if (hasUpdate) contents.stateUpdates.emplace_back(std::move(robotUpdate));
     }
-    if (status.hasCurrentHeat())
-        readFloat(robotUpdate.currentHeat, status.currentHeat(), "current_heat");
-    if (status.hasLastProjectileFireRate())
-        readFloat(robotUpdate.lastProjectileFireRate, status.lastProjectileFireRate(), "last_projectile_fire_rate");
-    if (status.hasReserved()) {
-        robotUpdate.reserved = status.reserved();
-        hasUpdate = true;
-    }
-    if (status.hasCurrentBufferEnergy()) {
-        robotUpdate.currentBufferEnergy = status.currentBufferEnergy();
-        hasUpdate = true;
-    }
-    if (status.hasCurrentExperience()) {
-        robotUpdate.currentExperience = status.currentExperience();
-        hasUpdate = true;
-    }
-    if (status.hasExperienceForUpgrade()) {
-        robotUpdate.experienceForUpgrade = status.experienceForUpgrade();
-        hasUpdate = true;
-    }
-    if (status.hasTotalProjectilesFired()) {
-        robotUpdate.totalProjectilesFired = status.totalProjectilesFired();
-        hasUpdate = true;
-    }
-    if (status.hasRemainingAmmo()) {
-        robotUpdate.remainingAmmo = status.remainingAmmo();
-        hasUpdate = true;
-    }
-    if (status.hasIsOutOfCombat()) {
-        robotUpdate.isOutOfCombat = status.isOutOfCombat();
-        hasUpdate = true;
-    }
-    if (status.hasOutOfCombatCountdown()) {
-        robotUpdate.outOfCombatCountdown = status.outOfCombatCountdown();
-        hasUpdate = true;
-    }
-    if (status.hasCanRemoteHeal()) {
-        robotUpdate.canRemoteHeal = status.canRemoteHeal();
-        hasUpdate = true;
-    }
-    if (status.hasCanRemoteAmmo()) {
-        robotUpdate.canRemoteAmmo = status.canRemoteAmmo();
-        hasUpdate = true;
-    }
-    if (hasUpdate) contents.stateUpdates.emplace_back(std::move(robotUpdate));
     return DecodeResult::success(std::move(contents));
 }
+}
 
-OperationResult<EncodedMqttCommand> ProtocolCodec::encode(const CommandIntent&) const {
-    return OperationResult<EncodedMqttCommand>::failure({OperationErrorCode::Unsupported, "Commands disabled"});
+OperationResult<DecodedMessageContents> ProtocolCodec::decode(const ReceivedMqttMessage& message) const {
+    const bool simulation = message.session.runMode == RunMode::Simulation;
+    if ((!simulation && message.session.runMode != RunMode::Competition) || !message.session.boundRobotId.value
+        || message.sourceInfo.sourceKind != (simulation ? DataSourceKind::Simulator : DataSourceKind::Official)
+        || message.sourceInfo.sessionGeneration != message.session.sessionGeneration)
+        return DecodeResult::failure({OperationErrorCode::WrongSession, "Invalid MQTT session"});
+    if (message.isRetained)
+        return DecodeResult::failure({OperationErrorCode::StaleData, "Retained sample ignored"});
+    const auto prefix = MqttTopicRegistry::wireTopic("", simulation);
+    if (message.topic.compare(0, prefix.size(), prefix) != 0)
+        return DecodeResult::failure({OperationErrorCode::Unsupported, "Wrong topic prefix"});
+    const auto name = message.topic.substr(prefix.size());
+    if (name == "GameStatus") return decodePacket<GameStatus>(message, name);
+    if (name == "GlobalUnitStatus") return decodePacket<GlobalUnitStatus>(message, name);
+    if (name == "GlobalLogisticsStatus") return decodePacket<GlobalLogisticsStatus>(message, name);
+    if (name == "GlobalSpecialMechanism") return decodePacket<GlobalSpecialMechanism>(message, name);
+    if (name == "Event") return decodePacket<Event>(message, name);
+    if (name == "RobotInjuryStat") return decodePacket<RobotInjuryStat>(message, name);
+    if (name == "RobotRespawnStatus") return decodePacket<RobotRespawnStatus>(message, name);
+    if (name == "RobotStaticStatus") return decodePacket<RobotStaticStatus>(message, name);
+    if (name == "RobotDynamicStatus") return decodePacket<RobotDynamicStatus>(message, name);
+    if (name == "RobotModuleStatus") return decodePacket<RobotModuleStatus>(message, name);
+    if (name == "RobotPosition") return decodePacket<RobotPosition>(message, name);
+    if (name == "Buff") return decodePacket<Buff>(message, name);
+    if (name == "PenaltyInfo") return decodePacket<PenaltyInfo>(message, name);
+    if (name == "RobotPathPlanInfo") return decodePacket<RobotPathPlanInfo>(message, name);
+    if (name == "MapClickInfo") return decodePacket<MapClickInfo>(message, name);
+    if (name == "RadarInfoToClient") return decodePacket<RadarInfoToClient>(message, name);
+    if (name == "CustomByteBlock") return decodePacket<CustomByteBlock>(message, name);
+    if (name == "TechCoreMotionStateSync") return decodePacket<TechCoreMotionStateSync>(message, name);
+    if (name == "RobotPerformanceSelectionSync") return decodePacket<RobotPerformanceSelectionSync>(message, name);
+    if (name == "RuneStatusSync") return decodePacket<RuneStatusSync>(message, name);
+    if (name == "SentryStatusSync") return decodePacket<SentryStatusSync>(message, name);
+    if (name == "DartSelectTargetStatusSync") return decodePacket<DartSelectTargetStatusSync>(message, name);
+    if (name == "SentryCtrlResult") return decodePacket<SentryCtrlResult>(message, name);
+    return DecodeResult::failure({OperationErrorCode::Unsupported, "Unknown topic"});
 }
 }

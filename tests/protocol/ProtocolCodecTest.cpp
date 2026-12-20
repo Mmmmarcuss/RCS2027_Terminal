@@ -64,4 +64,36 @@ int main(int argc, char** argv) {
     message.session.boundRobotId = RobotId{3};
     message.topic = "unregistered";
     if (protocolCodec.decode(message).ok()) return 6;
+
+    message.session.runMode = RunMode::Competition;
+    message.sourceInfo.sourceKind = DataSourceKind::Official;
+    message.topic = "GameStatus";
+    message.payload = {8, 1, 24, 0};
+    const auto game = protocolCodec.decode(message);
+    if (!game.ok() || std::get<MatchUpdate>(game.value().stateUpdates.at(0)).redScore != 0
+        || game.value().fieldsJson.find("redScore") == std::string::npos) return 30;
+    message.topic = "CustomByteBlock";
+    message.payload = {10, 0xad, 2};
+    message.payload.resize(304, 1);
+    if (protocolCodec.decode(message).ok()) return 31;
+    message.topic = "RobotPathPlanInfo";
+    message.payload = {32, 1};
+    if (protocolCodec.decode(message).ok()) return 32;
+    message.topic = "CommonCommand";
+    if (protocolCodec.decode(message).ok()) return 33;
+    CommandIntent intent;
+    intent.payload = CommonCommandIntent{1, 10};
+    const auto encoded = protocolCodec.encode(intent);
+    if (!encoded.ok() || encoded.value().topic != "CommonCommand"
+        || encoded.value().payload != ByteBuffer{8, 1, 16, 10}) return 34;
+    intent.payload = CustomControlIntent{ByteBuffer(61)};
+    if (protocolCodec.encode(intent).ok()) return 35;
+    intent.payload = CustomControlIntent{ByteBuffer(60)};
+    if (!protocolCodec.encode(intent).ok()) return 36;
+    KeyboardMouseIntent keyboard;
+    keyboard.keyboardMask = 65536;
+    intent.payload = keyboard;
+    if (protocolCodec.encode(intent).ok()) return 37;
+    intent.payload = SentryIntent{2};
+    if (protocolCodec.encode(intent).ok()) return 38;
 }

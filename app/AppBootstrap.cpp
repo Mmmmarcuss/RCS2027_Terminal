@@ -1,4 +1,4 @@
-// 用途：在同一 Qt 事件循环内组装只读的模拟接收链路。
+// 用途：在同一 Qt 事件循环内组装裁判系统收发链路。
 // 开发说明：字段解析交给协议模块，状态合并和过期判断交给状态模块。
 #include "AppBootstrap.h"
 #include "terminal/protocol/MqttTopicRegistry.h"
@@ -24,7 +24,18 @@ bool AppBootstrap::start(const AppConfig& config) {
         }
     });
 
+    const bool simulation = config.mqttEndpoint.session.runMode == RunMode::Simulation;
+    messagePanel_.submit = [this, simulation](const CommandIntent& command) {
+        const auto encoded = protocolCodec_.encode(command);
+        if (!encoded.ok()) return OperationStatus::failure(encoded.error());
+        const auto& packet = encoded.value();
+        return mqttTransport_.publish({command.requestId, command.sourceInfo.sessionGeneration,
+            protocol::MqttTopicRegistry::wireTopic(packet.topic, simulation), packet.payload,
+            packet.qos, false, command.deadline});
+    };
     auto* context = qmlEngine_.rootContext();
+    context->setContextProperty("messagePanel", &messagePanel_);
+    context->setContextProperty("competitionMode", !simulation && config.networkEnabled);
     context->setContextProperty("robotViewModel", &robotViewModel_);
     context->setContextProperty("linkStatusViewModel", &linkStatusViewModel_);
     context->setContextProperty("boundRobotId", robotId.value);
@@ -42,9 +53,12 @@ bool AppBootstrap::start(const AppConfig& config) {
 
     MqttCallbacks callbacks;
     callbacks.messageReceived = [this](const ReceivedMqttMessage& message) { receiveMessage(message); };
-    callbacks.statusChanged = [this](const MqttLinkStatus& status) { linkStatusViewModel_.updateLinkStatus(status); };
+    callbacks.statusChanged = [this](const MqttLinkStatus& status) { linkStatusViewModel_.updateLinkStatus(status);
+        messagePanel_.updateLink(status);
+    };
+    callbacks.deliveryUpdated = [this](const MqttDeliveryUpdate& update) { messagePanel_.updateDelivery(update); };
     mqttTransport_.setCallbacks(std::move(callbacks));
-    const auto subscription = mqttTransport_.subscribe(protocol::MqttTopicRegistry::simulationTopics());
+    const auto subscription = mqttTransport_.subscribe(protocol::MqttTopicRegistry::subscriptions(simulation));
     if (!subscription.ok()) {
         qCritical() << subscription.error().message.c_str();
         return false;
@@ -62,6 +76,7 @@ void AppBootstrap::receiveMessage(const ReceivedMqttMessage& message) {
     }
     for (const auto& issue : decoded.value().fieldErrors)
         qWarning() << issue.fieldName.c_str() << issue.error.message.c_str();
+    messagePanel_.receive(decoded.value());
     bool changed = false;
     for (const auto& update : decoded.value().stateUpdates) {
         if (const auto* robotUpdate = std::get_if<RobotDynamicUpdate>(&update))

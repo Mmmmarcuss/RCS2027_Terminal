@@ -1,6 +1,6 @@
 # RCS2027 Terminal
 
-第二阶段已实现 RobotDynamicStatus 的 13 个字段。默认离线，模拟模式只读展示绑定机器人的 12 项业务数据及各自的有效性，保留位只在协议和状态层保存。正式比赛端点、其他消息、指令发送和视频留待后续开发。
+第三阶段已接入 2027 V1.0.0 表 2-1 的 23 类下行和 9 类上行。默认离线，已完成本机联调，现场兼容性待验证。
 
 ## 本机快速运行
 
@@ -26,10 +26,22 @@ Qt Creator 打开根 CMakeLists.txt，选择客户端目标并在运行参数中
 ## 配置和数据边界
 
 - 无参数时离线。用 `--simulate` 加载打包的 [模拟配置](config/run_profiles/simulation.example.json)，或用 `--config 文件路径` 加载同格式本地文件。自定义配置建议放在 config/local 下。
-- 仅允许 simulation 和 127.0.0.1。调整端口时同步修改 Broker 端口、模拟器第一个位置参数和客户端配置。每个并发客户端使用不同 clientId。
-- `boundRobotId` 指定本次会话的数据归属，默认 3。消息体不携带机器人编号。当前单个模拟 Topic 只代表一台机器人。
+- 模拟模式仅允许 127.0.0.1。调整端口时同步修改 Broker 端口、模拟器第一个位置参数和客户端配置。每个并发客户端使用不同 clientId。
+- `boundRobotId` 指定本次会话的数据归属，默认 3。RobotDynamicStatus 本身不携带机器人编号。
 - `robotFieldTimeoutMs` 是本机演示的公共阈值（兼容旧键 `healthTimeoutMs`）。每项从自身最近有效接收时间开始计时，互不续期，状态检查间隔 100 毫秒。未收到、有效、已过期分别显示。重复值续期，0 和 false 均有效，缺失字段、损坏包和保留消息不续期。
-- 专用 Topic 为 `rcs2027/simulation/RobotDynamicStatus`，QoS 0。正式映射待核对。客户端的 publish 与 encode 当前返回 Unsupported。
+- 模拟 Topic 带 rcs2027/simulation/ 前缀，现场使用[清单](protocol2027/manifest/mqtt_topics.json)中的原名。
+
+## 收发联调
+
+1. 打开“裁判系统消息”，左侧选择下行 Topic 查看时间和单包 JSON。bytes 显示为 Base64。模拟器每秒发送一组样本，触发消息也定期发送，不模拟真实业务结果。
+2. 右侧按示例填写 JSON，bytes 输入十进制数组。CustomControl 至多 60 字节，地图 robot_id 固定 7 字节。模拟器可在终端运行查看收包日志。
+3. 键鼠和自定义流按住发送固定参数，QoS 0，目标上限 75 Hz，实际频率受系统调度影响。尚未接入物理设备采样。其余指令单发，QoS 1。地图保守间隔 3 秒，其他触发指令至少间隔 100 毫秒。
+4. Broker 确认仅表示代理收包。哨兵执行反馈见 SentryCtrlResult，resultCode 为 0 表示成功。断线停止周期发送，不重放旧指令。
+5. 第 2.2.19 节印刷页 67–68 的 RadarInfoToClient 示例缺少编号。暂按字段 1 的 repeated uint32 解析并显示原始 HEX，待官方更正或实机复核。
+
+## 现场配置
+
+复制[正式模板](config/run_profiles/competition.example.json)至 config/local，填写实际 boundRobotId 和同编号字符串 clientId，将 networkEnabled 设为 true。网卡地址设为 192.168.12.2，用 --config 指定文件。正式服务器限定 192.168.12.1 端口 3333。每次发送前核对参数并确认。键鼠来源必须在官方选手端和自定义终端中二选一。面板用于联调，未校验现场角色、经济余额或机器人使能条件。UDP 3334 视频独立处理。
 
 ## 技术选型
 
@@ -70,7 +82,7 @@ UDP视频 → 重组 → FFmpeg解码 → 最新帧 → 视频呈现
 7. 输入设备在线不代表实车使能；控制器接入、运动目标与车端反馈分别处理，重连不自动补发旧控制目标。
 8. 正式与模拟配置分离；客户端默认离线，显式启用的模拟配置仅允许本机通信，fake只用于测试和演示。
 9. 改动接口要同步更新契约文档、测试和使用方；contracts当前版本为1，跨终端线格式尚未冻结。
-10. 只有RobotDynamicStatus的13字段已形成完整动态数据契约和schema子集；其他消息需要后续核对扩展。manifest列出消息名称不代表已实现。
+10. 动态状态按字段合并，其余消息在面板显示最近一包，专用业务页面后续开发。
 
 ## 构建与测试
 
@@ -90,7 +102,7 @@ cmake --build --preset contracts-debug
 ctest --preset contracts-debug
 ```
 
-Qt 构建包含离线启动、拒绝比赛配置、契约、状态及协议测试。CMake 检测到 Mosquitto 时另启用 simulation_window，它通过临时端口运行独立 Broker、模拟器与离屏窗口，直接检查标签值和断线恢复。可用 `-DMOSQUITTO_EXECUTABLE=完整路径` 指定安装位置。
+Qt 构建包含离线启动、拒绝未填写的比赛模板、契约、状态及协议测试。CMake 检测到 Mosquitto 时另启用 simulation_window，它通过临时端口运行独立 Broker、模拟器与离屏窗口，直接检查标签值和断线恢复。可用 `-DMOSQUITTO_EXECUTABLE=完整路径` 指定安装位置。
 
 ## 开发入口
 
