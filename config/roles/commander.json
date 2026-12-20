@@ -1,0 +1,5 @@
+{
+  "description": "角色布局预留；不能代替业务权限检查",
+  "role": "commander",
+  "capabilities": []
+}

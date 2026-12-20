@@ -1,0 +1,72 @@
+// 用途：在同一 Qt 事件循环内组装只读的模拟接收链路。
+// 开发说明：字段解析交给协议模块，状态合并和过期判断交给状态模块。
+#include "AppBootstrap.h"
+#include "terminal/protocol/MqttTopicRegistry.h"
+#include <QQmlContext>
+#include <QDebug>
+
+namespace terminal::app {
+AppBootstrap::~AppBootstrap() {
+    expiryTimer_.stop();
+    mqttTransport_.setCallbacks({});
+    mqttTransport_.stop();
+    stateReader_.unsubscribe(subscriptionId_);
+}
+
+bool AppBootstrap::start(const AppConfig& config) {
+    const auto robotId = config.mqttEndpoint.session.boundRobotId;
+    subscriptionId_ = stateReader_.subscribe([this, robotId](const StateSnapshot& currentState) {
+        for (const auto& robotSnapshot : currentState.robotSnapshots) {
+            if (robotSnapshot.robotId == robotId) {
+                robotViewModel_.updateFromSnapshot(robotSnapshot);
+                break;
+            }
+        }
+    });
+
+    auto* context = qmlEngine_.rootContext();
+    context->setContextProperty("robotViewModel", &robotViewModel_);
+    context->setContextProperty("linkStatusViewModel", &linkStatusViewModel_);
+    context->setContextProperty("boundRobotId", robotId.value);
+    context->setContextProperty("simulationEnabled", config.networkEnabled);
+    qmlEngine_.load(QUrl(QStringLiteral("qrc:/ui/App.qml")));
+    if (qmlEngine_.rootObjects().isEmpty()) return false;
+    if (!config.networkEnabled) return true;
+
+    const state_management::DataExpiryPolicy policy(config.robotFieldTimeout);
+    QObject::connect(&expiryTimer_, &QTimer::timeout, &expiryTimer_, [this, policy] {
+        if (robotStateStore_.expireFields(policy, std::chrono::steady_clock::now()))
+            stateReader_.notifyStateChanged();
+    });
+    expiryTimer_.start(100);
+
+    MqttCallbacks callbacks;
+    callbacks.messageReceived = [this](const ReceivedMqttMessage& message) { receiveMessage(message); };
+    callbacks.statusChanged = [this](const MqttLinkStatus& status) { linkStatusViewModel_.updateLinkStatus(status); };
+    mqttTransport_.setCallbacks(std::move(callbacks));
+    const auto subscription = mqttTransport_.subscribe(protocol::MqttTopicRegistry::simulationTopics());
+    if (!subscription.ok()) {
+        qCritical() << subscription.error().message.c_str();
+        return false;
+    }
+    const auto connection = mqttTransport_.start(config.mqttEndpoint);
+    if (!connection.ok()) qCritical() << connection.error().message.c_str();
+    return connection.ok();
+}
+
+void AppBootstrap::receiveMessage(const ReceivedMqttMessage& message) {
+    const auto decoded = protocolCodec_.decode(message);
+    if (!decoded.ok()) {
+        qWarning() << decoded.error().message.c_str();
+        return;
+    }
+    for (const auto& issue : decoded.value().fieldErrors)
+        qWarning() << issue.fieldName.c_str() << issue.error.message.c_str();
+    bool changed = false;
+    for (const auto& update : decoded.value().stateUpdates) {
+        if (const auto* robotUpdate = std::get_if<RobotDynamicUpdate>(&update))
+            changed |= robotStateStore_.applyDynamicUpdate(*robotUpdate);
+    }
+    if (changed) stateReader_.notifyStateChanged();
+}
+}

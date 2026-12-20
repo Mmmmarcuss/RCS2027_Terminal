@@ -1,0 +1,12 @@
+{
+  "description": "配置示例，真实加载器尚未实现，不可直接用于现场",
+  "mode": "competition",
+  "networkEnabled": false,
+  "mqtt": {
+    "host": "",
+    "port": 0,
+    "clientId": ""
+  },
+  "boundRobotId": null,
+  "enabledFeatures": []
+}

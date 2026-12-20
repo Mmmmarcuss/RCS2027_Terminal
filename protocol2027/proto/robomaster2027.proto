@@ -1,0 +1,22 @@
+/**
+ * 文件功用：保存已核对的2027机器人动态状态13字段官方schema子集。
+ * 开发说明：当前仅覆盖RobotDynamicStatus；其他31类消息待按官方文档核对扩展，不能依据占位manifest宣称已支持。
+ */
+syntax = "proto3";
+
+message RobotDynamicStatus
+{
+    optional uint32 current_health = 1;             //血量
+    optional float current_heat = 2;                //热量
+    optional float last_projectile_fire_rate = 3;   //上一次弹丸射速
+    optional uint32 reserved = 4;                   //保留位
+    optional uint32 current_buffer_energy = 5;      //当前缓冲能量
+    optional uint32 current_experience = 6;         //当前经验值
+    optional uint32 experience_for_upgrade = 7;     //距离下次升级仍需获得的经验
+    optional uint32 total_projectiles_fired = 8;    //累计已发弹量
+    optional uint32 remaining_ammo = 9;             //剩余允许发弹量
+    optional bool is_out_of_combat = 10;            //脱战状态
+    optional uint32 out_of_combat_countdown = 11;   //脱战状态倒计时
+    optional bool can_remote_heal = 12;             //是否可以远程补血
+    optional bool can_remote_ammo = 13;             //是否可以远程补弹
+}

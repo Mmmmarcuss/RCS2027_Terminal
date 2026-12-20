@@ -1,0 +1,32 @@
+// 用途：管理本机 MQTT 订阅、连接代次和断线重试。
+// 开发说明：对外接口见下方声明，实现放在对应的 cpp 文件。
+#pragma once
+#include "terminal/interfaces/IMqttTransport.h"
+#include <QMqttClient>
+#include <QTimer>
+#include <memory>
+
+namespace terminal::transport {
+class MqttTransport final : public IMqttTransport {
+public:
+    MqttTransport();
+    ~MqttTransport() override;
+    void setCallbacks(MqttCallbacks callbacks) override;
+    OperationStatus start(const MqttEndpoint& endpoint) override;
+    void stop() override;
+    OperationStatus subscribe(const std::vector<std::string>& topics) override;
+    OperationStatus publish(const MqttPublishRequest& request) override;
+private:
+    void connectToBroker();
+    void subscribeToTopic(const std::string& topic);
+    void retryConnection();
+    void reportStatus(ConnectionState state);
+    MqttEndpoint endpoint_;
+    MqttCallbacks callbacks_;
+    std::vector<std::string> topics_;
+    std::unique_ptr<QMqttClient> mqttClient_;
+    QTimer reconnectTimer_;
+    SessionGeneration sessionGeneration_ = 0;
+    bool isRunning_ = false;
+};
+}

@@ -1,0 +1,6 @@
+/**
+ * 文件功用：预留队内终端同步线格式。
+ * 开发说明：当前只确定独立命名空间；TerminalSyncMessage时间跨机器转换和消息编号需评审后填写，不与官方schema混用。
+ */
+syntax = "proto3";
+package rcs2027.team;

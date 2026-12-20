@@ -1,0 +1,169 @@
+{
+  "description": "消息名与方向清单；编解码实现尚未完成。频率/角色/落点需逐条核验后填写。",
+  "contractVersion": 1,
+  "verifiedSchemaSubset": [
+    "RobotDynamicStatus"
+  ],
+  "topics": [
+    {
+      "name": "KeyboardMouseControl",
+      "direction": "terminal_to_server",
+      "implemented": false
+    },
+    {
+      "name": "CustomControl",
+      "direction": "terminal_to_server",
+      "implemented": false
+    },
+    {
+      "name": "GameStatus",
+      "direction": "server_to_terminal",
+      "implemented": false
+    },
+    {
+      "name": "GlobalUnitStatus",
+      "direction": "server_to_terminal",
+      "implemented": false
+    },
+    {
+      "name": "GlobalLogisticsStatus",
+      "direction": "server_to_terminal",
+      "implemented": false
+    },
+    {
+      "name": "GlobalSpecialMechanism",
+      "direction": "server_to_terminal",
+      "implemented": false
+    },
+    {
+      "name": "Event",
+      "direction": "server_to_terminal",
+      "implemented": false
+    },
+    {
+      "name": "RobotInjuryStat",
+      "direction": "server_to_terminal",
+      "implemented": false
+    },
+    {
+      "name": "RobotRespawnStatus",
+      "direction": "server_to_terminal",
+      "implemented": false
+    },
+    {
+      "name": "RobotStaticStatus",
+      "direction": "server_to_terminal",
+      "implemented": false
+    },
+    {
+      "name": "RobotDynamicStatus",
+      "direction": "server_to_terminal",
+      "implemented": false
+    },
+    {
+      "name": "RobotModuleStatus",
+      "direction": "server_to_terminal",
+      "implemented": false
+    },
+    {
+      "name": "RobotPosition",
+      "direction": "server_to_terminal",
+      "implemented": false
+    },
+    {
+      "name": "Buff",
+      "direction": "server_to_terminal",
+      "implemented": false
+    },
+    {
+      "name": "PenaltyInfo",
+      "direction": "server_to_terminal",
+      "implemented": false
+    },
+    {
+      "name": "RobotPathPlanInfo",
+      "direction": "server_to_terminal",
+      "implemented": false
+    },
+    {
+      "name": "MapClickInfo",
+      "direction": "server_to_terminal",
+      "implemented": false
+    },
+    {
+      "name": "MapClickCmd",
+      "direction": "terminal_to_server",
+      "implemented": false
+    },
+    {
+      "name": "RadarInfoToClient",
+      "direction": "server_to_terminal",
+      "implemented": false
+    },
+    {
+      "name": "CustomByteBlock",
+      "direction": "server_to_terminal",
+      "implemented": false
+    },
+    {
+      "name": "AssemblyCommand",
+      "direction": "terminal_to_server",
+      "implemented": false
+    },
+    {
+      "name": "TechCoreMotionStateSync",
+      "direction": "server_to_terminal",
+      "implemented": false
+    },
+    {
+      "name": "RobotPerformanceSelectionCommand",
+      "direction": "terminal_to_server",
+      "implemented": false
+    },
+    {
+      "name": "RobotPerformanceSelectionSync",
+      "direction": "server_to_terminal",
+      "implemented": false
+    },
+    {
+      "name": "CommonCommand",
+      "direction": "terminal_to_server",
+      "implemented": false
+    },
+    {
+      "name": "RuneActivateCommand",
+      "direction": "terminal_to_server",
+      "implemented": false
+    },
+    {
+      "name": "RuneStatusSync",
+      "direction": "server_to_terminal",
+      "implemented": false
+    },
+    {
+      "name": "SentryStatusSync",
+      "direction": "server_to_terminal",
+      "implemented": false
+    },
+    {
+      "name": "DartCommand",
+      "direction": "terminal_to_server",
+      "implemented": false
+    },
+    {
+      "name": "DartSelectTargetStatusSync",
+      "direction": "server_to_terminal",
+      "implemented": false
+    },
+    {
+      "name": "SentryCtrlCommand",
+      "direction": "terminal_to_server",
+      "implemented": false
+    },
+    {
+      "name": "SentryCtrlResult",
+      "direction": "server_to_terminal",
+      "implemented": false
+    }
+  ]
+}

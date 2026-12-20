@@ -1,0 +1,55 @@
+{
+  "version": 3,
+  "cmakeMinimumRequired": {
+    "major": 3,
+    "minor": 21,
+    "patch": 0
+  },
+  "configurePresets": [
+    {
+      "name": "contracts-debug",
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build/contracts-debug",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug",
+        "RCS_BUILD_APP": "OFF",
+        "RCS_BUILD_SCAFFOLD": "ON",
+        "BUILD_TESTING": "ON"
+      }
+    },
+    {
+      "name": "qt-debug",
+      "inherits": "contracts-debug",
+      "binaryDir": "${sourceDir}/build/qt-debug",
+      "cacheVariables": {
+        "RCS_BUILD_APP": "ON"
+      }
+    }
+  ],
+  "buildPresets": [
+    {
+      "name": "contracts-debug",
+      "configurePreset": "contracts-debug"
+    },
+    {
+      "name": "qt-debug",
+      "configurePreset": "qt-debug"
+    }
+  ],
+  "testPresets": [
+    {
+      "name": "contracts-debug",
+      "configurePreset": "contracts-debug",
+      "output": {
+        "outputOnFailure": true
+      }
+    },
+    {
+      "name": "qt-debug",
+      "configurePreset": "qt-debug",
+      "output": {
+        "outputOnFailure": true
+      }
+    }
+  ]
+}

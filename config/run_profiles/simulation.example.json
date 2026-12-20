@@ -1,0 +1,12 @@
+{
+  "description": "本机接收演示，显式选择模拟模式后启用。",
+  "mode": "simulation",
+  "networkEnabled": true,
+  "mqtt": {
+    "host": "127.0.0.1",
+    "port": 18883,
+    "clientId": "rcs2027-display"
+  },
+  "boundRobotId": 3,
+  "robotFieldTimeoutMs": 5000
+}
