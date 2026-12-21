@@ -1,7 +1,15 @@
-/**
- * 文件功用：LatestVideoFrameBuffer的实现占位。
- * 开发说明：此文件尚无业务实现；实现前阅读docs/module_tasks.md及docs/module_interface_rules.md，显式报告未支持能力。
- */
+// 用途：同步最新帧的替换和读取。
+// 开发说明：旧帧在锁释放后析构，避免在锁内释放大块内存。
 #include "terminal/video/LatestVideoFrameBuffer.h"
+
 namespace terminal::video {
+void LatestVideoFrameBuffer::publish(SharedVideoFrame frame) {
+    std::lock_guard lock(mutex_);
+    latestFrame_.swap(frame);
+}
+
+SharedVideoFrame LatestVideoFrameBuffer::latestFrame() const {
+    std::lock_guard lock(mutex_);
+    return latestFrame_;
+}
 }

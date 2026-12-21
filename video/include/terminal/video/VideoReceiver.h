@@ -1,8 +1,30 @@
-/**
- * 文件功用：UDP视频重组、解码与阶段诊断：VideoReceiver的模块预留入口。
- * 开发说明：当前只有前向声明，尚未实现业务；负责人按contracts接口补充类定义，不把外部库类型加入公共契约。
- */
+// 用途：在后台读取本地视频，对外提供主视频流。
+// 开发说明：启动和停止由主线程串行调用，工作线程回调只发通知。
 #pragma once
+#include "LatestVideoFrameBuffer.h"
+#include "terminal/interfaces/IVideoFrameSource.h"
+#include <atomic>
+#include <thread>
+#include <condition_variable>
+
 namespace terminal::video {
-class VideoReceiver;
+class VideoReceiver final : public IVideoFrameSource {
+public:
+    ~VideoReceiver() override;
+    void startFile(std::string path);
+    void stop();
+    SharedVideoFrame latestFrame(const VideoStreamId& streamId) const override;
+    VideoStreamStatus status(const VideoStreamId& streamId) const override;
+    void setCallbacks(VideoCallbacks callbacks) override;
+private:
+    void decodeFile(std::string path);
+    void publishStatus(const VideoStreamStatus& status, bool newFrame = false);
+    LatestVideoFrameBuffer frameBuffer_;
+    mutable std::mutex mutex_;
+    VideoCallbacks callbacks_;
+    VideoStreamStatus status_;
+    std::atomic<bool> stopRequested_{false};
+    std::condition_variable playbackWake_;
+    std::thread decoderThread_;
+};
 }

@@ -2,6 +2,17 @@
 
 第三阶段已接入 2027 V1.0.0 表 2-1 的 23 类下行和 9 类上行。默认离线，已完成本机联调，现场兼容性待验证。
 
+## 本地视频预览
+
+在项目根目录运行以下 PowerShell 命令。播放模式独立于 MQTT，优先按媒体时间戳播放，缺失时依次使用帧时长、流帧率和 30 FPS 兜底。结束时保留末帧。尚未接入 UDP 图传。替换为 `--check-video` 可只检查解码统计。
+
+```powershell
+$env:Path = "D:\Tools\ffmpeg\bin;D:\Qt\6.12.1\msvc2022_64\bin;" + $env:Path
+.\build\qt-debug\app\RCS2027_Terminal.exe --play-video ..\TestData\Video\test.h265
+```
+
+左上角显示约一秒内的解码 FPS、窗口提交新画面的 FPS、平均解码耗时和累计超时丢帧。平均耗时仅包含 FFmpeg 送包和取帧。过期超过一帧时可跳过颜色转换，持续过载时每 100 ms 至少尝试更新一次。计数不包含界面合并的刷新。播放结束后保留最近统计值。
+
 ## 本机快速运行
 
 在项目根目录打开 PowerShell。以下路径对应本机的 Qt 6.12.1 MSVC Debug 构建。第一条命令仅修改当前终端的环境。
@@ -109,3 +120,25 @@ Qt 构建包含离线启动、拒绝未填写的比赛模板、契约、状态�
 - [阶段目标](ToDoList.md) · [单人计划与验收](docs/module_tasks.md)
 - [公共类型与接口逐项说明](docs/contracts_guide.md) · [模块接口与运行规则](docs/module_interface_rules.md) · [命名约定](docs/naming_rules.md)
 - 参考复旦 [系统架构](https://github.com/ClearWei/RM26_Client/blob/main/docs/architecture/overview.md) 与 [数据流](https://github.com/ClearWei/RM26_Client/blob/main/docs/architecture/data-flow.md)。模拟器和客户端只共享协议定义与 Topic 注册，状态层独立于 Qt，QML 通过展示模型取值。
+
+
+# 测试
+> 启动MQTT Broker
+```
+& "C:\Program Files\mosquitto\mosquitto.exe" -p 18883 -v
+```
+
+> 启动模拟数据源
+```
+cd E:\RM\CustomTerminal\RCS2027_Terminal
+$env:Path = "D:\Qt\6.12.1\msvc2022_64\bin;" + $env:Path
+$env:QT_FORCE_STDERR_LOGGING = "1"
+.\build\qt-debug\simulator\RobotStatusSimulator.exe
+```
+
+> 启动客户端
+```
+cd E:\RM\CustomTerminal\RCS2027_Terminal
+$env:Path = "D:\Qt\6.12.1\msvc2022_64\bin;" + $env:Path
+.\build\qt-debug\app\RCS2027_Terminal.exe --simulate
+```

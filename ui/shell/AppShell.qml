@@ -16,7 +16,7 @@ Item {
     Text {
         id: modeLabel
         color: "#a7c6df"
-        text: competitionMode ? "正式连接配置  /  操作手" : simulationEnabled ? "本机模拟  /  操作手" : "离线预览  /  操作手"
+        text: videoEnabled ? "本地视频  /  操作手" : competitionMode ? "正式连接配置  /  操作手" : simulationEnabled ? "本机模拟  /  操作手" : "离线预览  /  操作手"
         font.pixelSize: 17
     }
     Text {
@@ -31,7 +31,7 @@ Item {
         anchors.horizontalCenter: parent.horizontalCenter
         checkable: true
         onCheckedChanged: messagePanel.stopStream()
-        text: checked ? "返回机器人状态" : "裁判系统消息"
+        text: checked ? (videoEnabled ? "返回视频" : "返回机器人状态") : "裁判系统消息"
     }
     OperatorPage {
         visible: !toggle.checked

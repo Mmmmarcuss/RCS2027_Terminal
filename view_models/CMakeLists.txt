@@ -12,6 +12,7 @@ add_library(terminal_view_models STATIC
 target_link_libraries(terminal_view_models PUBLIC terminal::contracts)
 target_include_directories(terminal_view_models PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include")
 target_sources(terminal_view_models PRIVATE
+    include/terminal/view_models/VideoPresenter.h
     include/terminal/view_models/RobotViewModel.h
     include/terminal/view_models/LinkStatusViewModel.h
 )

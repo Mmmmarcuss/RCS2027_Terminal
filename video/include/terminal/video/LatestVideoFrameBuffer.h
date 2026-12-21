@@ -1,8 +1,17 @@
-/**
- * 文件功用：UDP视频重组、解码与阶段诊断：LatestVideoFrameBuffer的模块预留入口。
- * 开发说明：当前只有前向声明，尚未实现业务；负责人按contracts接口补充类定义，不把外部库类型加入公共契约。
- */
+// 用途：跨线程共享最近一帧，读取后仍可重复显示。
+// 开发说明：只交换只读引用，像素的寿命由最后一个读者决定。
 #pragma once
+#include "terminal/VideoTypes.h"
+#include <mutex>
+
 namespace terminal::video {
-class LatestVideoFrameBuffer;
+class LatestVideoFrameBuffer {
+public:
+    void publish(SharedVideoFrame frame);
+    SharedVideoFrame latestFrame() const;
+    void clear() { publish({}); }
+private:
+    mutable std::mutex mutex_;
+    SharedVideoFrame latestFrame_;
+};
 }

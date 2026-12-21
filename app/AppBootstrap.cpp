@@ -1,19 +1,22 @@
 // 用途：在同一 Qt 事件循环内组装裁判系统收发链路。
 // 开发说明：字段解析交给协议模块，状态合并和过期判断交给状态模块。
 #include "AppBootstrap.h"
+#include "VideoItem.h"
 #include "terminal/protocol/MqttTopicRegistry.h"
 #include <QQmlContext>
 #include <QDebug>
 
 namespace terminal::app {
 AppBootstrap::~AppBootstrap() {
+    videoReceiver_.setCallbacks({});
+    videoReceiver_.stop();
     expiryTimer_.stop();
     mqttTransport_.setCallbacks({});
     mqttTransport_.stop();
     stateReader_.unsubscribe(subscriptionId_);
 }
 
-bool AppBootstrap::start(const AppConfig& config) {
+bool AppBootstrap::start(const AppConfig& config, const QString& videoPath) {
     const auto robotId = config.mqttEndpoint.session.boundRobotId;
     subscriptionId_ = stateReader_.subscribe([this, robotId](const StateSnapshot& currentState) {
         for (const auto& robotSnapshot : currentState.robotSnapshots) {
@@ -33,7 +36,11 @@ bool AppBootstrap::start(const AppConfig& config) {
             protocol::MqttTopicRegistry::wireTopic(packet.topic, simulation), packet.payload,
             packet.qos, false, command.deadline});
     };
+    static const int videoItemType = qmlRegisterType<VideoItem>("Terminal.Video", 1, 0, "VideoItem");
+    Q_UNUSED(videoItemType);
     auto* context = qmlEngine_.rootContext();
+    context->setContextProperty("videoEnabled", !videoPath.isEmpty());
+    context->setContextProperty("videoPresenter", &videoPresenter_);
     context->setContextProperty("messagePanel", &messagePanel_);
     context->setContextProperty("competitionMode", !simulation && config.networkEnabled);
     context->setContextProperty("robotViewModel", &robotViewModel_);
@@ -42,6 +49,7 @@ bool AppBootstrap::start(const AppConfig& config) {
     context->setContextProperty("simulationEnabled", config.networkEnabled);
     qmlEngine_.load(QUrl(QStringLiteral("qrc:/ui/App.qml")));
     if (qmlEngine_.rootObjects().isEmpty()) return false;
+    if (!videoPath.isEmpty()) videoReceiver_.startFile(videoPath.toStdString());
     if (!config.networkEnabled) return true;
 
     const state_management::DataExpiryPolicy policy(config.robotFieldTimeout);

@@ -1,10 +1,10 @@
 # 用途：组合桌面客户端，并向集成测试提供同一份界面和启动实现。
 # 开发说明：使用 OBJECT 保证两个可执行文件都包含 Qt 资源。
-add_library(terminal_app OBJECT AppBootstrap.cpp AppConfigLoader.cpp MessagePanel.cpp)
+add_library(terminal_app OBJECT VideoItem.h VideoItem.cpp AppBootstrap.cpp AppConfigLoader.cpp MessagePanel.cpp)
 set_target_properties(terminal_app PROPERTIES AUTOMOC ON)
 target_include_directories(terminal_app PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(terminal_app PUBLIC Qt6::Quick terminal_protocol2027
-    terminal_state_management terminal_view_models terminal_transport_mqtt terminal_ui)
+    terminal_state_management terminal_view_models terminal_transport_mqtt terminal_ui terminal_video)
 qt_add_resources(terminal_app qml_resources PREFIX "/" BASE "${PROJECT_SOURCE_DIR}" FILES
     "${PROJECT_SOURCE_DIR}/config/run_profiles/simulation.example.json"
     "${PROJECT_SOURCE_DIR}/ui/App.qml"

@@ -1,8 +1,9 @@
 // 用途：放置操作手使用的状态卡片。
-// 开发说明：以后在这里组合地图和视频区域。
+// 开发说明：本地播放时显示视频，其他模式保留状态卡片。
 import QtQuick
 import "../../components"
 
 Item {
-    RobotStatusCard { anchors.fill: parent }
+    RobotStatusCard { anchors.fill: parent; visible: !videoEnabled }
+    VideoView { anchors.fill: parent; visible: videoEnabled }
 }

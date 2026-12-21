@@ -46,6 +46,15 @@ if(RCS_BUILD_APP)
     set_tests_properties(reject_competition_profile PROPERTIES
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen" WILL_FAIL TRUE TIMEOUT 5)
 
+    find_program(FFMPEG_EXECUTABLE ffmpeg HINTS "${FFMPEG_ROOT}/bin")
+    if(FFMPEG_EXECUTABLE)
+        add_executable(video_window_test integration/VideoWindowTest.cpp)
+        target_link_libraries(video_window_test PRIVATE terminal_app)
+        add_test(NAME video_window COMMAND video_window_test "${FFMPEG_EXECUTABLE}")
+        set_tests_properties(video_window PROPERTIES TIMEOUT 30
+            ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software;QT_FORCE_STDERR_LOGGING=1")
+    endif()
+
     find_program(MOSQUITTO_EXECUTABLE mosquitto HINTS "$ENV{ProgramFiles}/mosquitto")
     if(MOSQUITTO_EXECUTABLE)
         find_package(Qt6 REQUIRED COMPONENTS Network)

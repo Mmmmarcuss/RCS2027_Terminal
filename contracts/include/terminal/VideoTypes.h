@@ -7,6 +7,7 @@
 #pragma once
 
 #include "FieldValidityTypes.h"
+#include <chrono>
 #include <cstddef>
 #include <memory>
 #include <optional>
@@ -26,6 +27,10 @@ struct VideoPlane {
 struct VideoFrameTiming {
     std::string clockDomainId;
     std::optional<MonotonicTimePoint> firstPacketAt, assembledAt, decodedAt, presentedAt;
+    // 媒体时间与本机单调时钟分开，裸流允许没有 PTS。
+    std::optional<std::chrono::microseconds> presentationTime;
+    std::chrono::microseconds frameDuration{};
+    std::chrono::nanoseconds decodeTime{};
 };
 struct VideoFrame {
     VideoStreamId streamId;
@@ -46,5 +51,6 @@ struct VideoStreamStatus {
     std::uint64_t droppedPackets = 0, discardedFrames = 0;
     double decodedFramesPerSecond = 0;
     std::optional<Error> lastError;
+    double averageDecodeMs = 0;
 };
 }

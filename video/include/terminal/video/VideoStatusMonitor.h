@@ -1,8 +1,15 @@
-/**
- * 文件功用：UDP视频重组、解码与阶段诊断：VideoStatusMonitor的模块预留入口。
- * 开发说明：当前只有前向声明，尚未实现业务；负责人按contracts接口补充类定义，不把外部库类型加入公共契约。
- */
+// 用途：统计本地播放的解码速率和每帧编解码器耗时。
+// 开发说明：每次播放创建一个实例，只在解码线程使用。
 #pragma once
+#include "terminal/VideoTypes.h"
+
 namespace terminal::video {
-class VideoStatusMonitor;
+class VideoStatusMonitor {
+public:
+    void recordDecode(const VideoFrameTiming& timing, VideoStreamStatus& status);
+private:
+    std::optional<MonotonicTimePoint> windowStart_;
+    std::uint64_t frameCount_ = 0;
+    std::chrono::nanoseconds totalDecodeTime_{};
+};
 }

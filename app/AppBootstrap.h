@@ -3,6 +3,8 @@
 #pragma once
 #include "AppConfigLoader.h"
 #include "MessagePanel.h"
+#include "terminal/video/VideoReceiver.h"
+#include "terminal/view_models/VideoPresenter.h"
 #include "terminal/protocol/ProtocolCodec.h"
 #include "terminal/state_management/StateReader.h"
 #include "terminal/transport/MqttTransport.h"
@@ -16,7 +18,7 @@ class AppBootstrap {
 public:
     ~AppBootstrap();
     MessagePanel& messagePanel() { return messagePanel_; }
-    bool start(const AppConfig& config);
+    bool start(const AppConfig& config, const QString& videoPath = {});
 private:
     void receiveMessage(const ReceivedMqttMessage& message);
     protocol::ProtocolCodec protocolCodec_;
@@ -28,6 +30,8 @@ private:
     transport::MqttTransport mqttTransport_;
     MessagePanel messagePanel_;
     QTimer expiryTimer_;
+    video::VideoReceiver videoReceiver_;
+    view_models::VideoPresenter videoPresenter_{videoReceiver_};
     QQmlApplicationEngine qmlEngine_;
 };
 }
