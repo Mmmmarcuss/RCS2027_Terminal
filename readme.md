@@ -106,6 +106,6 @@ Qt 构建包含离线启动、拒绝未填写的比赛模板、契约、状态�
 
 ## 开发入口
 
-- [阶段目标](ToDoList.md) · [分工与验收](docs/module_tasks.md)
+- [阶段目标](ToDoList.md) · [单人计划与验收](docs/module_tasks.md)
 - [公共类型与接口逐项说明](docs/contracts_guide.md) · [模块接口与运行规则](docs/module_interface_rules.md) · [命名约定](docs/naming_rules.md)
 - 参考复旦 [系统架构](https://github.com/ClearWei/RM26_Client/blob/main/docs/architecture/overview.md) 与 [数据流](https://github.com/ClearWei/RM26_Client/blob/main/docs/architecture/data-flow.md)。模拟器和客户端只共享协议定义与 Topic 注册，状态层独立于 Qt，QML 通过展示模型取值。
