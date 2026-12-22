@@ -15,6 +15,7 @@ extern "C" //表示这些函数采用c语言的链接方式。
 #include <libavformat/avformat.h>
 #include <libswscale/swscale.h>
 #include <libavutil/imgutils.h>
+#include <libavutil/hwcontext.h>
 #include <libavcodec/avcodec.h> //FFmpeg 提供的视频及音频编解码相关头文件
 }
 #endif
@@ -108,9 +109,37 @@ bool FfmpegVideoDecoder::initializeDecoder()
     if (!decoderContext_) return reportError("avcodec_alloc_context3", AVERROR(ENOMEM));
 
     int result = avcodec_parameters_to_context(decoderContext_, parameters);
+    // 仅显式请求时启用 D3D11VA。设备引用由解码上下文释放。
+    const char* mode = std::getenv("RCS_VIDEO_DECODER");
+    if (result >= 0 && mode && std::string_view(mode) == "hardware") {
+        bool supported = false;
+        for (int i = 0; const auto* config = avcodec_get_hw_config(decoder, i); ++i) {
+            if (config->device_type == AV_HWDEVICE_TYPE_D3D11VA
+                && config->pix_fmt == AV_PIX_FMT_D3D11
+                && (config->methods & AV_CODEC_HW_CONFIG_METHOD_HW_DEVICE_CTX)) {
+                supported = true;
+                break;
+            }
+        }
+        if (!supported) {
+            avcodec_free_context(&decoderContext_);
+            return reportError("Decoder does not support D3D11VA", 0);
+        }
+        result = av_hwdevice_ctx_create(&decoderContext_->hw_device_ctx,
+                                        AV_HWDEVICE_TYPE_D3D11VA, nullptr, nullptr, 0);
+        if (result < 0) {
+            avcodec_free_context(&decoderContext_);
+            return reportError("Create D3D11VA device", result);
+        }
+        decoderContext_->get_format = [](AVCodecContext*, const AVPixelFormat* formats) {
+            for (; *formats != AV_PIX_FMT_NONE; ++formats)
+                if (*formats == AV_PIX_FMT_D3D11) return *formats;
+            return AV_PIX_FMT_NONE;
+        };
+    }
     // HEVC 使用帧内并行，避免帧级线程排队，并为界面和通信保留 CPU 资源。
     const char* sliceThreads = std::getenv("RCS_HEVC_SLICE_THREADS");
-    if (result >= 0 && parameters->codec_id == AV_CODEC_ID_HEVC
+    if (result >= 0 && !decoderContext_->hw_device_ctx && parameters->codec_id == AV_CODEC_ID_HEVC
         && sliceThreads && std::string_view(sliceThreads) == "1") {
         const unsigned cores = std::thread::hardware_concurrency();
         decoderContext_->thread_count = cores > 1 ? std::min(cores - 1, 6u) : 1;
@@ -180,6 +209,18 @@ VideoFrameTiming FfmpegVideoDecoder::frameTiming(const AVFrame* frame) const {
 bool FfmpegVideoDecoder::deliverFrame(const AVFrame* sourceFrame, const VideoFrameTiming& timing,
                                       const FrameCallback& onFrame)
 {
+    // 播放时钟已跳过的帧不回读。保留原帧时间信息，复用软件帧的 RGBA 转换。
+    const auto release = [](AVFrame* frame) { av_frame_free(&frame); };
+    std::unique_ptr<AVFrame, decltype(release)> readback(nullptr, release);
+    if (decoderContext_->hw_device_ctx) {
+        if (sourceFrame->format != AV_PIX_FMT_D3D11)
+            return reportError("D3D11VA did not output a hardware frame", 0);
+        readback.reset(av_frame_alloc());
+        if (!readback) return reportError("Allocate D3D11VA readback frame", AVERROR(ENOMEM));
+        const int result = av_hwframe_transfer_data(readback.get(), sourceFrame, 0);
+        if (result < 0) return reportError("D3D11VA readback", result);
+        sourceFrame = readback.get();
+    }
     auto pixels = std::make_shared<std::vector<std::uint8_t>>();
     if (!convertFrameToRgba(sourceFrame, *pixels)) return {};
 
@@ -210,7 +251,7 @@ bool FfmpegVideoDecoder::decodePacket(const AVPacket* packet, AVFrame* frame, De
         if (!accepted) {
             const int sent = avcodec_send_packet(decoderContext_, packet);
             if (sent < 0 && sent != AVERROR(EAGAIN))
-                return reportError("avcodec_send_packet", sent);
+                return reportError(decoderContext_->hw_device_ctx ? "D3D11VA send packet" : "avcodec_send_packet", sent);
             accepted = sent == 0;
         }
 
@@ -218,7 +259,7 @@ bool FfmpegVideoDecoder::decodePacket(const AVPacket* packet, AVFrame* frame, De
         session.decodeTime += std::chrono::steady_clock::now() - started;
         if (result == AVERROR_EOF && !packet && accepted) return true;
         if (result == AVERROR(EAGAIN) && accepted && packet) return true;
-        if (result < 0) return reportError("avcodec_receive_frame", result);
+        if (result < 0) return reportError(decoderContext_->hw_device_ctx ? "D3D11VA receive frame" : "avcodec_receive_frame", result);
 
         // 每张有效帧独立持有像素，替换最新帧不影响外部已取得的引用。
         if (frame->decode_error_flags || (frame->flags & AV_FRAME_FLAG_CORRUPT))
