@@ -1,7 +1,11 @@
 // 用途：检查 HEVC 支持，读取视频流并逐帧解码本地文件。
 // 开发说明：重新打开前先释放旧输入，允许重复关闭。
 #include "terminal/video/FfmpegVideoDecoder.h"
+#include <algorithm>
+#include <cstdlib>
+#include <string_view>
 #include <memory>
+#include <thread>
 #include <chrono>
 #include <utility>
 
@@ -104,6 +108,14 @@ bool FfmpegVideoDecoder::initializeDecoder()
     if (!decoderContext_) return reportError("avcodec_alloc_context3", AVERROR(ENOMEM));
 
     int result = avcodec_parameters_to_context(decoderContext_, parameters);
+    // HEVC 使用帧内并行，避免帧级线程排队，并为界面和通信保留 CPU 资源。
+    const char* sliceThreads = std::getenv("RCS_HEVC_SLICE_THREADS");
+    if (result >= 0 && parameters->codec_id == AV_CODEC_ID_HEVC
+        && sliceThreads && std::string_view(sliceThreads) == "1") {
+        const unsigned cores = std::thread::hardware_concurrency();
+        decoderContext_->thread_count = cores > 1 ? std::min(cores - 1, 6u) : 1;
+        decoderContext_->thread_type = FF_THREAD_SLICE;
+    }
     if (result >= 0) result = avcodec_open2(decoderContext_, decoder, nullptr);
     if (result < 0) {
         avcodec_free_context(&decoderContext_);
