@@ -10,6 +10,7 @@
 #include <vector>
 #include <cstdint>
 
+struct ID3D11Device;
 struct AVFormatContext;
 struct AVCodecContext;
 struct AVPacket;
@@ -31,7 +32,7 @@ public:
 
     bool openFile(const std::string& filePath);
     bool readVideoStreamInfo();
-    bool initializeDecoder();
+    bool initializeDecoder(ID3D11Device* device = nullptr);
     using FrameCallback = std::function<void(SharedVideoFrame)>;
     using FrameFilter = std::function<bool(const VideoFrameTiming&)>;
     bool decodeFile(const FrameCallback& onFrame = {}, const std::atomic<bool>* stopRequested = nullptr,
@@ -53,6 +54,8 @@ public:
 
 private:
     bool convertFrameToRgba(const AVFrame* sourceFrame, std::vector<std::uint8_t>& rgbaPixels);
+    struct TextureConverter;
+    std::shared_ptr<TextureConverter> textureConverter_;
     SwsContext* colorConverter_ = nullptr;
     VideoFrameTiming frameTiming(const AVFrame* frame) const;
     bool deliverFrame(const AVFrame* frame, const VideoFrameTiming& timing, const FrameCallback& onFrame);

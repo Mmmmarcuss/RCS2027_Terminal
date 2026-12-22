@@ -9,10 +9,18 @@
 #include <chrono>
 #include <utility>
 
+#if defined(TERMINAL_HAS_FFMPEG) && defined(_WIN32)
+#define NOMINMAX
+#include <d3d11.h>
+#include <wrl/client.h>
+#endif
 #ifdef TERMINAL_HAS_FFMPEG
 extern "C" //表示这些函数采用c语言的链接方式。
 {
 #include <libavformat/avformat.h>
+#ifdef _WIN32
+#include <libavutil/hwcontext_d3d11va.h>
+#endif
 #include <libswscale/swscale.h>
 #include <libavutil/imgutils.h>
 #include <libavcodec/avcodec.h> //FFmpeg 提供的视频及音频编解码相关头文件
@@ -20,6 +28,77 @@ extern "C" //表示这些函数采用c语言的链接方式。
 #endif
 
 namespace terminal::video {
+#if defined(TERMINAL_HAS_FFMPEG) && defined(_WIN32)
+using Microsoft::WRL::ComPtr;
+
+// GPU 视频处理器复用转换状态，输出纹理由每个显示帧独立持有。
+struct FfmpegVideoDecoder::TextureConverter {
+    ComPtr<ID3D11VideoDevice> videoDevice;
+    ComPtr<ID3D11VideoContext> context;
+    ComPtr<ID3D11VideoProcessorEnumerator> formats;
+    ComPtr<ID3D11VideoProcessor> processor;
+    UINT width = 0, height = 0;
+
+    bool initialize(ID3D11Device* device, UINT w, UINT h) {
+        ComPtr<ID3D11DeviceContext> immediate;
+        device->GetImmediateContext(&immediate);
+        if (FAILED(device->QueryInterface(IID_PPV_ARGS(videoDevice.ReleaseAndGetAddressOf())))
+            || FAILED(immediate.As(&context))) return false;
+        D3D11_VIDEO_PROCESSOR_CONTENT_DESC desc{};
+        desc.InputFrameFormat = D3D11_VIDEO_FRAME_FORMAT_PROGRESSIVE;
+        desc.InputFrameRate = desc.OutputFrameRate = {60, 1};
+        desc.InputWidth = desc.OutputWidth = w;
+        desc.InputHeight = desc.OutputHeight = h;
+        desc.Usage = D3D11_VIDEO_USAGE_PLAYBACK_NORMAL;
+        if (FAILED(videoDevice->CreateVideoProcessorEnumerator(&desc, formats.ReleaseAndGetAddressOf()))
+            || FAILED(videoDevice->CreateVideoProcessor(formats.Get(), 0, processor.ReleaseAndGetAddressOf()))) return false;
+        width = w;
+        height = h;
+        return true;
+    }
+
+    bool convert(const AVFrame* frame, VideoFrame& output) {
+        auto* input = reinterpret_cast<ID3D11Texture2D*>(frame->data[0]);
+        ComPtr<ID3D11Device> device;
+        input->GetDevice(&device);
+        if ((width != output.widthPixels || height != output.heightPixels)
+            && !initialize(device.Get(), output.widthPixels, output.heightPixels)) return false;
+
+        D3D11_VIDEO_PROCESSOR_INPUT_VIEW_DESC source{};
+        source.ViewDimension = D3D11_VPIV_DIMENSION_TEXTURE2D;
+        source.Texture2D.ArraySlice = static_cast<UINT>(reinterpret_cast<uintptr_t>(frame->data[1]));
+        ComPtr<ID3D11VideoProcessorInputView> in;
+        if (FAILED(videoDevice->CreateVideoProcessorInputView(input, formats.Get(), &source, &in))) return false;
+        D3D11_TEXTURE2D_DESC desc{};
+        desc.Width = width;
+        desc.Height = height;
+        desc.MipLevels = desc.ArraySize = desc.SampleDesc.Count = 1;
+        desc.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+        desc.BindFlags = D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE;
+        ComPtr<ID3D11Texture2D> texture;
+        D3D11_VIDEO_PROCESSOR_OUTPUT_VIEW_DESC target{};
+        target.ViewDimension = D3D11_VPOV_DIMENSION_TEXTURE2D;
+        ComPtr<ID3D11VideoProcessorOutputView> out;
+        if (FAILED(device->CreateTexture2D(&desc, nullptr, &texture))
+            || FAILED(videoDevice->CreateVideoProcessorOutputView(texture.Get(), formats.Get(), &target, &out))) return false;
+        RECT area{0, 0, LONG(width), LONG(height)};
+        context->VideoProcessorSetStreamSourceRect(processor.Get(), 0, TRUE, &area);
+        context->VideoProcessorSetStreamFrameFormat(processor.Get(), 0, D3D11_VIDEO_FRAME_FORMAT_PROGRESSIVE);
+        D3D11_VIDEO_PROCESSOR_COLOR_SPACE space{};
+        space.YCbCr_Matrix = frame->colorspace == AVCOL_SPC_BT709
+            || (frame->colorspace == AVCOL_SPC_UNSPECIFIED && height >= 720);
+        space.Nominal_Range = frame->color_range == AVCOL_RANGE_JPEG ? 2 : 1;
+        context->VideoProcessorSetStreamColorSpace(processor.Get(), 0, &space);
+        D3D11_VIDEO_PROCESSOR_STREAM stream{};
+        stream.Enable = TRUE;
+        stream.pInputSurface = in.Get();
+        if (FAILED(context->VideoProcessorBlt(processor.Get(), out.Get(), 0, 1, &stream))) return false;
+        output.rgbaTexture.reset(texture.Detach(), [](ID3D11Texture2D* t) { t->Release(); });
+        output.pixelFormat = PixelFormat::Rgba8888;
+        return true;
+    }
+};
+#endif
 
 bool FfmpegVideoDecoder::isHevcDecoderAvailable() //static成员，实现时不需要再次写static
 {
@@ -35,6 +114,7 @@ bool FfmpegVideoDecoder::isHevcDecoderAvailable() //static成员，实现时不�
 void FfmpegVideoDecoder::resetStreamInfo()
 {
 #ifdef TERMINAL_HAS_FFMPEG
+    textureConverter_.reset();
     sws_freeContext(colorConverter_);
     colorConverter_ = nullptr;
     avcodec_free_context(&decoderContext_);
@@ -93,7 +173,7 @@ bool FfmpegVideoDecoder::reportError(const char* operation, int code)
     return false;
 }
 
-bool FfmpegVideoDecoder::initializeDecoder()
+bool FfmpegVideoDecoder::initializeDecoder(ID3D11Device* device)
 {
 #ifdef TERMINAL_HAS_FFMPEG
     lastError_.clear();
@@ -116,6 +196,22 @@ bool FfmpegVideoDecoder::initializeDecoder()
         decoderContext_->thread_count = cores > 1 ? std::min(cores - 1, 6u) : 1;
         decoderContext_->thread_type = FF_THREAD_SLICE;
     }
+#ifdef _WIN32
+    if (device && result >= 0) {
+        decoderContext_->hw_device_ctx = av_hwdevice_ctx_alloc(AV_HWDEVICE_TYPE_D3D11VA);
+        if (!decoderContext_->hw_device_ctx) return reportError("D3D11VA device allocation", 0);
+        auto* hw = reinterpret_cast<AVHWDeviceContext*>(decoderContext_->hw_device_ctx->data);
+        device->AddRef();
+        static_cast<AVD3D11VADeviceContext*>(hw->hwctx)->device = device;
+        result = av_hwdevice_ctx_init(decoderContext_->hw_device_ctx);
+        decoderContext_->get_format = [](AVCodecContext*, const AVPixelFormat* choices) {
+            for (; *choices != AV_PIX_FMT_NONE; ++choices)
+                if (*choices == AV_PIX_FMT_D3D11) return *choices;
+            return AV_PIX_FMT_NONE;
+        };
+        textureConverter_ = std::make_shared<TextureConverter>();
+    }
+#endif
     if (result >= 0) result = avcodec_open2(decoderContext_, decoder, nullptr);
     if (result < 0) {
         avcodec_free_context(&decoderContext_);
@@ -180,22 +276,30 @@ VideoFrameTiming FfmpegVideoDecoder::frameTiming(const AVFrame* frame) const {
 bool FfmpegVideoDecoder::deliverFrame(const AVFrame* sourceFrame, const VideoFrameTiming& timing,
                                       const FrameCallback& onFrame)
 {
-    auto pixels = std::make_shared<std::vector<std::uint8_t>>();
-    if (!convertFrameToRgba(sourceFrame, *pixels)) return {};
-
-    VideoPlane plane;
-    plane.byteCount = pixels->size();
-    plane.strideBytes = static_cast<std::size_t>(sourceFrame->width) * 4;
-    plane.pixelStorage = std::move(pixels);
-
     auto videoFrame = std::make_shared<VideoFrame>();
     videoFrame->streamId.value = "main";
     videoFrame->frameNumber = static_cast<std::uint64_t>(decodedFrameCount_);
     videoFrame->widthPixels = sourceFrame->width;
     videoFrame->heightPixels = sourceFrame->height;
-    videoFrame->pixelFormat = PixelFormat::Rgba8888;
     videoFrame->timing = timing;
-    videoFrame->planes.push_back(std::move(plane));
+#ifdef _WIN32
+    if (textureConverter_) {
+        if (sourceFrame->format != AV_PIX_FMT_D3D11 || !textureConverter_->convert(sourceFrame, *videoFrame))
+            return reportError("D3D11VA GPU texture conversion failed", 0);
+    } else
+#endif
+    {
+        auto pixels = std::make_shared<std::vector<std::uint8_t>>();
+        if (!convertFrameToRgba(sourceFrame, *pixels)) return {};
+
+        VideoPlane plane;
+        plane.byteCount = pixels->size();
+        plane.strideBytes = static_cast<std::size_t>(sourceFrame->width) * 4;
+        plane.pixelStorage = std::move(pixels);
+
+        videoFrame->pixelFormat = PixelFormat::Rgba8888;
+        videoFrame->planes.push_back(std::move(plane));
+    }
     latestFrame_ = std::move(videoFrame);
     if (onFrame) onFrame(latestFrame_);
     return true;

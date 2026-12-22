@@ -4,6 +4,12 @@
 #include "VideoItem.h"
 #include "terminal/protocol/MqttTopicRegistry.h"
 #include <QQmlContext>
+#ifdef _WIN32
+#include <QQuickGraphicsDevice>
+#include <QQuickWindow>
+#include <d3d11_4.h>
+#include <wrl/client.h>
+#endif
 #include <QDebug>
 
 namespace terminal::app {
@@ -47,9 +53,36 @@ bool AppBootstrap::start(const AppConfig& config, const QString& videoPath) {
     context->setContextProperty("linkStatusViewModel", &linkStatusViewModel_);
     context->setContextProperty("boundRobotId", robotId.value);
     context->setContextProperty("simulationEnabled", config.networkEnabled);
+    const bool gpuVideo = !videoPath.isEmpty() && qgetenv("RCS_VIDEO_DECODER") == "hardware";
+    context->setContextProperty("gpuVideo", gpuVideo);
     qmlEngine_.load(QUrl(QStringLiteral("qrc:/ui/App.qml")));
     if (qmlEngine_.rootObjects().isEmpty()) return false;
-    if (!videoPath.isEmpty()) videoReceiver_.startFile(videoPath.toStdString());
+    std::shared_ptr<ID3D11Device> device;
+    if (gpuVideo) {
+#ifdef _WIN32
+        auto* window = qobject_cast<QQuickWindow*>(qmlEngine_.rootObjects().front());
+        Microsoft::WRL::ComPtr<ID3D11Device> native;
+        Microsoft::WRL::ComPtr<ID3D11DeviceContext> immediate;
+        Microsoft::WRL::ComPtr<ID3D11Multithread> guard;
+        if (!window || window->rendererInterface()->graphicsApi() != QSGRendererInterface::Direct3D11
+            || FAILED(D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_HARDWARE, nullptr,
+                D3D11_CREATE_DEVICE_BGRA_SUPPORT | D3D11_CREATE_DEVICE_VIDEO_SUPPORT,
+                nullptr, 0, D3D11_SDK_VERSION, &native, nullptr, &immediate))
+            || FAILED(immediate.As(&guard))) {
+            qCritical() << "Hardware video requires Qt Quick D3D11 and a video-capable device";
+            return false;
+        }
+        // 在首次显示前共享设备，保护解码和渲染线程对即时上下文的访问。
+        guard->SetMultithreadProtected(TRUE);
+        device.reset(native.Detach(), [](ID3D11Device* d) { d->Release(); });
+        window->setGraphicsDevice(QQuickGraphicsDevice::fromDeviceAndContext(device.get(), immediate.Get()));
+        window->show();
+#else
+        qCritical() << "D3D11VA requires Windows";
+        return false;
+#endif
+    }
+    if (!videoPath.isEmpty()) videoReceiver_.startFile(videoPath.toStdString(), device);
     if (!config.networkEnabled) return true;
 
     const state_management::DataExpiryPolicy policy(config.robotFieldTimeout);

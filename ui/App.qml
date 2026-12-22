@@ -4,7 +4,7 @@ import QtQuick
 import "shell"
 
 Window {
-    visible: true
+    visible: !gpuVideo
     width: 1024
     height: 680
     minimumWidth: 680

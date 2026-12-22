@@ -37,8 +37,9 @@ VideoReceiver::~VideoReceiver() {
     stop();
 }
 
-void VideoReceiver::startFile(std::string path) {
+void VideoReceiver::startFile(std::string path, std::shared_ptr<ID3D11Device> device) {
     stop();
+    device_ = std::move(device);
     stopRequested_ = false;
     decoderThread_ = std::thread(&VideoReceiver::decodeFile, this, std::move(path));
 }
@@ -122,7 +123,7 @@ void VideoReceiver::decodeFile(std::string path) {
         publishStatus(current, true);
     };
     const bool success = !stopRequested_ && decoder.openFile(path)
-        && !stopRequested_ && decoder.readVideoStreamInfo() && decoder.initializeDecoder()
+        && !stopRequested_ && decoder.readVideoStreamInfo() && decoder.initializeDecoder(device_.get())
         && decoder.decodeFile(publishFrame, &stopRequested_, shouldConvert);
     if (success) waitUntil(deadline + clock.duration());
     if (stopRequested_) return;

@@ -24,6 +24,9 @@ qt_add_resources(terminal_app qml_resources PREFIX "/" BASE "${PROJECT_SOURCE_DI
     "${PROJECT_SOURCE_DIR}/ui/components/CommandFeedbackPanel.qml"
     "${PROJECT_SOURCE_DIR}/ui/components/DataFreshnessBadge.qml"
 )
+if(WIN32)
+    target_link_libraries(terminal_app PUBLIC d3d11)
+endif()
 qt_add_executable(RCS2027_Terminal main.cpp)
 target_link_libraries(RCS2027_Terminal PRIVATE terminal_app)
 if(BUILD_TESTING)

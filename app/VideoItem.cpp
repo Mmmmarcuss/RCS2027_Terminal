@@ -53,15 +53,30 @@ QSGNode* VideoItem::updatePaintNode(QSGNode* oldNode, UpdatePaintNodeData*) {
     const auto width = frame_->widthPixels;
     const auto height = frame_->heightPixels;
     if (!node) {
-        if (!width || !height || width > INT_MAX || height > INT_MAX
-            || frame_->pixelFormat != PixelFormat::Rgba8888 || frame_->planes.size() != 1) return nullptr;
-        const auto& plane = frame_->planes.front();
-        if (!plane.hasValidRange() || plane.strideBytes < std::size_t(width) * 4
-            || plane.strideBytes > plane.byteCount / height) return nullptr;
-        const QImage image(plane.pixelStorage->data() + plane.byteOffset, int(width), int(height),
-            qsizetype(plane.strideBytes), QImage::Format_RGBA8888,
-            [](void* owner) { delete static_cast<SharedVideoFrame*>(owner); }, new SharedVideoFrame(frame_));
-        auto* texture = window()->createTextureFromImage(image);
+        QSGTexture* texture = nullptr;
+#ifdef _WIN32
+        if (frame_->rgbaTexture) {
+            texture = QNativeInterface::QSGD3D11Texture::fromNative(
+                frame_->rgbaTexture.get(), window(), QSize(int(width), int(height)));
+            if (!texture) {
+                qCritical() << "Qt Quick cannot import D3D11 video texture";
+                return nullptr;
+            }
+            // Qt 不拥有原生纹理，包装对象销毁时释放对应的 COM 引用。
+            connect(texture, &QObject::destroyed, [owner = frame_->rgbaTexture] {});
+        } else
+#endif
+        {
+            if (!width || !height || width > INT_MAX || height > INT_MAX
+                || frame_->pixelFormat != PixelFormat::Rgba8888 || frame_->planes.size() != 1) return nullptr;
+            const auto& plane = frame_->planes.front();
+            if (!plane.hasValidRange() || plane.strideBytes < std::size_t(width) * 4
+                || plane.strideBytes > plane.byteCount / height) return nullptr;
+            const QImage image(plane.pixelStorage->data() + plane.byteOffset, int(width), int(height),
+                qsizetype(plane.strideBytes), QImage::Format_RGBA8888,
+                [](void* owner) { delete static_cast<SharedVideoFrame*>(owner); }, new SharedVideoFrame(frame_));
+            texture = window()->createTextureFromImage(image);
+        }
         if (!texture) return nullptr;
         node = window()->createImageNode();
         node->setTexture(texture);

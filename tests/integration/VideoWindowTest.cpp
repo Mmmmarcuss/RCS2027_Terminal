@@ -77,7 +77,7 @@ int main(int argc, char** argv) {
     if (!directory.isValid() || args.size() != 2) return 2;
     const auto path = directory.filePath("red.mp4");
     if (QProcess::execute(args.at(1), {"-loglevel", "error", "-f", "lavfi", "-i",
-        "color=c=red:s=320x180:r=30", "-frames:v", "12", "-c:v", "mpeg4", path}) != 0) return 3;
+        "color=c=red:s=320x180:r=30", "-frames:v", "12", "-c:v", qgetenv("RCS_VIDEO_DECODER") == "hardware" ? "libx265" : "mpeg4", path}) != 0) return 3;
     if (!checkWindow(path, QStringLiteral("播放结束"))) return 4;
     if (!checkLateFrames(path)) return 7;
     QFile invalid(directory.filePath("invalid.mp4"));

@@ -13,6 +13,7 @@
 #include <optional>
 #include <vector>
 
+struct ID3D11Texture2D;
 namespace terminal {
 enum class PixelFormat { Unknown, Rgba8888, Bgra8888, Nv12, Yuv420p };
 struct VideoPlane {
@@ -40,6 +41,7 @@ struct VideoFrame {
     PixelFormat pixelFormat = PixelFormat::Unknown;
     std::vector<VideoPlane> planes;
     VideoFrameTiming timing;
+    std::shared_ptr<ID3D11Texture2D> rgbaTexture;
 };
 using SharedVideoFrame = std::shared_ptr<const VideoFrame>;
 enum class VideoPlaybackState { Unavailable, Receiving, Playing, Stalled, Fault };

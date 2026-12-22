@@ -7,11 +7,12 @@
 #include <thread>
 #include <condition_variable>
 
+struct ID3D11Device;
 namespace terminal::video {
 class VideoReceiver final : public IVideoFrameSource {
 public:
     ~VideoReceiver() override;
-    void startFile(std::string path);
+    void startFile(std::string path, std::shared_ptr<ID3D11Device> device = {});
     void stop();
     SharedVideoFrame latestFrame(const VideoStreamId& streamId) const override;
     VideoStreamStatus status(const VideoStreamId& streamId) const override;
@@ -19,6 +20,7 @@ public:
 private:
     void decodeFile(std::string path);
     void publishStatus(const VideoStreamStatus& status, bool newFrame = false);
+    std::shared_ptr<ID3D11Device> device_;
     LatestVideoFrameBuffer frameBuffer_;
     mutable std::mutex mutex_;
     VideoCallbacks callbacks_;
