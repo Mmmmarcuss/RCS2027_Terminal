@@ -1,6 +1,6 @@
 # ToDoList
 
-按[单人开发计划](docs/module_tasks.md)推进，当前进入第 04 阶段，先验证 FFmpeg 本地解码。
+当前进入第 04 阶段，先验证 FFmpeg 本地解码。
 
 ## 首版功能范围
 
