@@ -68,10 +68,14 @@ int main(int argc, char** argv) {
     message.session.runMode = RunMode::Competition;
     message.sourceInfo.sourceKind = DataSourceKind::Official;
     message.topic = "GameStatus";
-    message.payload = {8, 1, 24, 0};
+    message.payload = {8,1,16,3,24,0,32,2,40,5,48,0,56,42,64,0,72,2,80,3};
     const auto game = protocolCodec.decode(message);
     if (!game.ok() || std::get<MatchUpdate>(game.value().stateUpdates.at(0)).redScore != 0
         || game.value().fieldsJson.find("redScore") == std::string::npos) return 30;
+    const auto& match=std::get<MatchUpdate>(game.value().stateUpdates.at(0));
+    if (match.currentRound!=1 || match.totalRounds!=3 || match.blueScore!=2 ||
+        match.stageCode!=5 || match.remainingSeconds!=0 || match.elapsedSeconds!=42 ||
+        match.isPaused!=false || match.gameResult!=2 || match.endReason!=3) return 60;
     message.topic = "CustomByteBlock";
     message.payload = {10, 0xad, 2};
     message.payload.resize(304, 1);

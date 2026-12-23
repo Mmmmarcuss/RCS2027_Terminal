@@ -1,8 +1,18 @@
-/**
- * 文件功用：QML展示模型与视频呈现适配：MatchViewModel的模块预留入口。
- * 开发说明：当前只有前向声明，尚未实现业务；负责人按contracts接口补充类定义，不把外部库类型加入公共契约。
- */
+// 将比赛快照转换成比赛栏文字。以服务器时间为准，暂停和断线期间不自行走秒。
 #pragma once
+#include "terminal/StateTypes.h"
+#include <QObject>
+#include <QString>
 namespace terminal::view_models {
-class MatchViewModel;
+class MatchViewModel final : public QObject {
+    Q_OBJECT
+    Q_PROPERTY(QString summary READ summary NOTIFY summaryChanged)
+public:
+    QString summary() const { return summary_; }
+    void updateFromSnapshot(const MatchSnapshot& match);
+signals:
+    void summaryChanged();
+private:
+    QString summary_=QStringLiteral("等待比赛数据");
+};
 }

@@ -5,7 +5,83 @@
 
 #include "terminal/video/VideoStatusMonitor.h"
 
+#ifdef TERMINAL_HAS_FFMPEG
+#include "terminal/video/VideoUdpReceiver.h"
+#include <deque>
+#endif
 namespace terminal::video {
+#ifdef TERMINAL_HAS_FFMPEG
+void VideoReceiver::startUdp(unsigned short port) {
+    stop();
+    stopRequested_=false;
+    decoderThread_=std::thread([this,port] {
+        using namespace std::chrono;
+        VideoStreamStatus current;
+        current.streamId.value="main";
+        current.state=VideoPlaybackState::Receiving;
+        publishStatus(current);
+        VideoUdpReceiver receiver;
+        if(!receiver.listen(port)) {
+            current.state=VideoPlaybackState::Fault;
+            current.lastError=Error{OperationErrorCode::InvalidPayload,"UDP bind failed"};
+            publishStatus(current);
+            return;
+        }
+        std::mutex lock;
+        std::condition_variable ready;
+        std::deque<QByteArray> queue;
+        std::thread decode([&] {
+            FfmpegVideoDecoder decoder;
+            VideoStatusMonitor monitor;
+            auto last=steady_clock::now();
+            while(!stopRequested_) {
+                std::unique_lock guard(lock);
+                ready.wait_for(guard,milliseconds(50),[&]{return stopRequested_ || !queue.empty();});
+                if(stopRequested_) break;
+                if(queue.empty()) {
+                    if(current.lastAssembledAt && steady_clock::now()-last>seconds(1) && current.state!=VideoPlaybackState::Stalled) {
+                        current.state=VideoPlaybackState::Stalled;
+                        publishStatus(current);
+                    }
+                    continue;
+                }
+                auto data=std::move(queue.front());
+                queue.pop_front();
+                guard.unlock();
+                if(!decoder.decodeHevc(data.constData(),int(data.size()),[&](SharedVideoFrame frame){
+                    std::lock_guard hold(lock);
+                    last=steady_clock::now();
+                    current.state=VideoPlaybackState::Playing;
+                    current.lastDecodedAt=frame->timing.decodedAt;
+                    monitor.recordDecode(frame->timing,current);
+                    frameBuffer_.publish(std::move(frame));
+                    publishStatus(current,true);
+                })) {
+                    std::lock_guard hold(lock);
+                    ++current.discardedFrames;
+                }
+            }
+        });
+        quint64 discarded=0;
+        while(!stopRequested_) {
+            auto frame=receiver.receive();
+            std::lock_guard guard(lock);
+            if(receiver.lastPacketMs>=0)
+                current.lastPacketAt=steady_clock::time_point(milliseconds(receiver.lastPacketMs));
+            current.droppedPackets=receiver.invalid;
+            current.discardedFrames+=receiver.discarded()-discarded;
+            discarded=receiver.discarded();
+            if(frame.isEmpty()) continue;
+            current.lastAssembledAt=steady_clock::now();
+            if(queue.size()>=4) { queue.pop_front(); ++current.discardedFrames; }
+            queue.push_back(std::move(frame));
+            ready.notify_one();
+        }
+        ready.notify_one();
+        decode.join();
+    });
+}
+#endif
 namespace {
 // 只对本地文件限速。绝对截止时刻避免把解码耗时累加到每帧间隔中。
 class FilePlaybackClock {

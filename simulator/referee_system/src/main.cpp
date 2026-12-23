@@ -8,6 +8,7 @@
 #include <QTimer>
 #include <QDebug>
 #include <array>
+#include <type_traits>
 #include "SamplePackets.h"
 #include <QMqttSubscription>
 #include <QProtobufJsonSerializer>
@@ -37,7 +38,7 @@ void observe(QMqttClient& client, const char* name) {
 
 void sendOtherSamples(QMqttClient& client) {
     simulation::visitSamples([&](const char* name, const auto& packet) {
-        if (QByteArray(name) != "RobotDynamicStatus") publishSample(client, name, packet);
+        if (QByteArray(name) != "RobotDynamicStatus" && QByteArray(name) != "GameStatus") publishSample(client, name, packet);
     });
 }
 }
@@ -55,6 +56,15 @@ int main(int argc, char** argv) {
     mqttClient.setPort(port);
     mqttClient.setProtocolVersion(QMqttClient::MQTT_3_1_1);
     const QMqttTopicName topic(QString::fromStdString(terminal::protocol::MqttTopicRegistry::simulatedRobotStatus()));
+    // 比赛消息按 5 Hz 独立发送，避免 1 Hz 样本触发比赛栏超时。
+    GameStatus game;
+    simulation::visitSamples([&](const char*, const auto& packet) {
+        if constexpr (std::is_same_v<std::decay_t<decltype(packet)>,GameStatus>) game=packet;
+    });
+    QTimer gameTimer;
+    QObject::connect(&gameTimer,&QTimer::timeout,&qtApplication,[&] {
+        publishSample(mqttClient,"GameStatus",game);
+    });
     QTimer publishTimer;
     QProtobufSerializer serializer;
     constexpr std::array<unsigned, 5> healthValues{90, 90, 60, 30, 0};
@@ -97,6 +107,7 @@ int main(int argc, char** argv) {
         observe<RuneActivateCommand>(mqttClient, "RuneActivateCommand");
         observe<DartCommand>(mqttClient, "DartCommand");
         observe<SentryCtrlCommand>(mqttClient, "SentryCtrlCommand");
+        gameTimer.start(200);
         publishTimer.start(1000);
     });
     QObject::connect(&mqttClient, &QMqttClient::disconnected, &qtApplication, [&] {

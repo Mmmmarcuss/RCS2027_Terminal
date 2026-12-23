@@ -46,6 +46,8 @@ void VideoPresenter::requestRefresh() {
         frame_ = source_.latestFrame({"main"});
         if (status.lastError)
             statusText_ = QStringLiteral("播放失败 · ") + QString::fromStdString(status.lastError->message);
+        else if (status.state == VideoPlaybackState::Stalled)
+            statusText_ = QStringLiteral("图传中断 · 等待视频恢复");
         else if (!frame_)
             statusText_ = QStringLiteral("等待视频");
         else

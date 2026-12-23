@@ -55,6 +55,10 @@ struct MatchUpdate {
     std::optional<std::uint32_t> blueScore;
     std::optional<std::uint32_t> stageCode;
     std::optional<std::int32_t> remainingSeconds;
+    std::optional<std::int32_t> elapsedSeconds;
+    std::optional<bool> isPaused;
+    std::optional<std::uint32_t> gameResult;
+    std::optional<std::uint32_t> endReason;
 };
 struct MatchSnapshot {
     FieldState<std::uint32_t> currentRound;
@@ -63,6 +67,10 @@ struct MatchSnapshot {
     FieldState<std::uint32_t> blueScore;
     FieldState<std::uint32_t> stageCode;
     FieldState<std::int32_t> remainingSeconds;
+    FieldState<std::int32_t> elapsedSeconds;
+    FieldState<bool> isPaused;
+    FieldState<std::uint32_t> gameResult;
+    FieldState<std::uint32_t> endReason;
 };
 struct RobotPositionUpdate {
     RobotId robotId;

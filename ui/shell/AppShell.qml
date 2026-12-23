@@ -16,7 +16,7 @@ Item {
     Text {
         id: modeLabel
         color: "#a7c6df"
-        text: videoEnabled ? "本地视频  /  操作手" : competitionMode ? "正式连接配置  /  操作手" : simulationEnabled ? "本机模拟  /  操作手" : "离线预览  /  操作手"
+        text: typeof udpVideo !== "undefined" && udpVideo ? "UDP 图传  /  操作手" : videoEnabled ? "本地视频  /  操作手" : competitionMode ? "正式连接配置  /  操作手" : simulationEnabled ? "本机模拟  /  操作手" : "离线预览  /  操作手"
         font.pixelSize: 17
     }
     Text {
@@ -33,9 +33,88 @@ Item {
         onCheckedChanged: messagePanel.stopStream()
         text: checked ? (videoEnabled ? "返回视频" : "返回机器人状态") : "裁判系统消息"
     }
+    Text {
+        id: matchBar
+        objectName: "matchBar"
+        visible: !toggle.checked
+        anchors { top: toggle.bottom; topMargin: 6; left: parent.left; right: parent.right }
+        horizontalAlignment: Text.AlignHCenter
+        font.pixelSize: 16
+        minimumPixelSize: 11
+        fontSizeMode: Text.HorizontalFit
+        color: "#deebf5"
+        text: matchViewModel.summary
+    }
+    Button {
+        anchors.left: toggle.right
+        anchors.leftMargin: 6
+        text: "战场"
+        onClicked: battlefield.open()
+    }
+    Popup {
+        id: battlefield
+        anchors.centerIn: parent
+        width: Math.min(720,parent.width)
+        height: parent.height - 20
+        modal: true
+        background: Rectangle { color: "#182637" }
+        ColumnLayout {
+            anchors.fill: parent
+            Label { color: "white"; text: "双方血量 · 绿色为本机 · 预计读条按正常速度、未兑换计算" }
+            Repeater {
+                model: messagePanel.teamHealth
+                RowLayout {
+                    required property var modelData
+                    Label {
+                        Layout.preferredWidth: 135
+                        color: "white"
+                        text: (modelData.ally ? "己方 " : "敌方 ") + modelData.number + " 号    " + (modelData.hp < 0 ? "--" : modelData.hp)
+                    }
+                    Rectangle {
+                        implicitHeight: 10
+                        implicitWidth: Math.max(0,modelData.hp)*0.30
+                        color: modelData.self ? "#4cdf96" : modelData.blue ? "#52aaff" : "#ff6868"
+                    }
+                    Label { color: "#ffce76"; text: modelData.estimate>0 ? "预计读条约 " + modelData.estimate + " 秒" : "" }
+                }
+            }
+            Label {
+                property var r: messagePanel.status.RobotRespawnStatus || ({})
+                color: "white"
+                text: r.isPendingRespawn ? "本机复活进度 "+(r.currentRespawnProgress ?? "--")+" / "+(r.totalRespawnProgress ?? "--")+"  金币 "+(r.goldCostForRespawn ?? "--") : "本机无有效待复活信息"
+            }
+            RowLayout {
+                Button {
+                    text: "确认免费复活"
+                    enabled: !!messagePanel.status.RobotRespawnStatus?.isPendingRespawn && !!messagePanel.status.RobotRespawnStatus?.canFreeRespawn
+                    onClicked: messagePanel.send("CommonCommand", JSON.stringify({cmd_type:3,param:0}))
+                }
+                Button {
+                    text: "花费金币立即复活"
+                    enabled: !!messagePanel.status.RobotRespawnStatus?.isPendingRespawn && !!messagePanel.status.RobotRespawnStatus?.canPayForRespawn
+                    onClicked: messagePanel.send("CommonCommand", JSON.stringify({cmd_type:4,param:0}))
+                }
+                Button { text: "关闭"; onClicked: battlefield.close() }
+            }
+            Label { color: "#ccddee"; text: messagePanel.delivery }
+            ComboBox { id: category; model: ["有效状态","本局事件","本机规则参考"] }
+            ScrollView {
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                TextArea {
+                    readOnly: true
+                    color: "#ccddee"
+                    property var robot: messagePanel.status.RobotStaticStatus || ({})
+                    text: JSON.stringify(category.currentIndex===0 ? messagePanel.status :
+                        category.currentIndex===1 ? messagePanel.history :
+                        messagePanel.attributes(boundRobotId%100,robot.level||0,robot.performanceSystemChassis||0,robot.performanceSystemShooter||0,-1),null,2)
+                }
+            }
+        }
+    }
     OperatorPage {
         visible: !toggle.checked
-        anchors { top: modeLabel.bottom; topMargin: 24; bottom: parent.bottom; left: parent.left; right: parent.right }
+        anchors { top: matchBar.bottom; topMargin: 10; bottom: parent.bottom; left: parent.left; right: parent.right }
     }
     RowLayout {
         visible: toggle.checked

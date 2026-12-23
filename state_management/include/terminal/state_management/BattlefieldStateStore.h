@@ -1,8 +1,14 @@
-/**
- * 文件功用：统一来源的分域状态管理：BattlefieldStateStore的模块预留入口。
- * 开发说明：当前只有前向声明，尚未实现业务；负责人按contracts接口补充类定义，不把外部库类型加入公共契约。
- */
+// 保存按机器人编号索引的位置，由统一入口在主线程写入。
 #pragma once
+#include "FieldUpdate.h"
+#include <map>
 namespace terminal::state_management {
-class BattlefieldStateStore;
+class BattlefieldStateStore {
+public:
+    bool apply(const RobotPositionUpdate& update, FieldChanges& changes);
+    bool expireFields(const DataExpiryPolicy& policy, MonotonicTimePoint now, bool offline);
+    std::vector<RobotPositionSnapshot> snapshots() const;
+private:
+    std::map<std::uint32_t,RobotPositionSnapshot> positions_;
+};
 }

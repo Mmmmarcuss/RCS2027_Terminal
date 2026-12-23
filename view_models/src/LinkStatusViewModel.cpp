@@ -8,6 +8,7 @@ void LinkStatusViewModel::updateLinkStatus(const MqttLinkStatus& linkStatus) {
     switch (linkStatus.state) {
     case ConnectionState::Disconnected: newConnectionText = QStringLiteral("未连接"); break;
     case ConnectionState::Connecting: newConnectionText = QStringLiteral("正在连接"); break;
+    case ConnectionState::Subscribing: newConnectionText = QStringLiteral("正在订阅"); break;
     case ConnectionState::Connected: newConnectionText = QStringLiteral("已连接"); break;
     case ConnectionState::Fault: newConnectionText = QStringLiteral("连接或订阅失败，等待重试"); break;
     }

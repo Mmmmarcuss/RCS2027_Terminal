@@ -3,25 +3,8 @@
 #include "terminal/state_management/RobotStateStore.h"
 
 namespace terminal::state_management {
-namespace {
-template<class T>
-bool mergeField(FieldState<T>& field, const std::optional<T>& value, const DataSourceInfo& sourceInfo) {
-    if (!value.has_value()) return false;
-    auto& validity = field.sourceAndValidity;
-    if (validity.lastValidReceivedAt && *sourceInfo.receivedAt < *validity.lastValidReceivedAt)
-        return false;
-
-    // 同值也刷新时间，0 和 false 都是有效数据。
-    field.value = value;
-    validity.sourceInfo = sourceInfo;
-    validity.lastValidReceivedAt = sourceInfo.receivedAt;
-    validity.freshness = DataFreshness::Fresh;
-    validity.lastError.reset();
-    return true;
-}
-}
-
-bool RobotStateStore::applyDynamicUpdate(const RobotDynamicUpdate& robotUpdate) {
+bool RobotStateStore::applyDynamicUpdate(const RobotDynamicUpdate& robotUpdate, FieldChanges* output) {
+    FieldChanges changes;
     const auto& sourceInfo = robotUpdate.sourceInfo;
     if (!robotUpdate.robotId.value || !sourceInfo.receivedAt
         || (sourceInfo.sourceRobotId && *sourceInfo.sourceRobotId != robotUpdate.robotId))
@@ -35,36 +18,33 @@ bool RobotStateStore::applyDynamicUpdate(const RobotDynamicUpdate& robotUpdate) 
     auto [position, inserted] = robotStateTable_.try_emplace(robotId);
     auto& storedState = position->second;
     bool changed = false;
-    changed |= mergeField(storedState.currentHealth, robotUpdate.currentHealth, sourceInfo);
-    changed |= mergeField(storedState.currentHeat, robotUpdate.currentHeat, sourceInfo);
-    changed |= mergeField(storedState.lastProjectileFireRate, robotUpdate.lastProjectileFireRate, sourceInfo);
-    changed |= mergeField(storedState.reserved, robotUpdate.reserved, sourceInfo);
-    changed |= mergeField(storedState.currentBufferEnergy, robotUpdate.currentBufferEnergy, sourceInfo);
-    changed |= mergeField(storedState.currentExperience, robotUpdate.currentExperience, sourceInfo);
-    changed |= mergeField(storedState.experienceForUpgrade, robotUpdate.experienceForUpgrade, sourceInfo);
-    changed |= mergeField(storedState.totalProjectilesFired, robotUpdate.totalProjectilesFired, sourceInfo);
-    changed |= mergeField(storedState.remainingAmmo, robotUpdate.remainingAmmo, sourceInfo);
-    changed |= mergeField(storedState.isOutOfCombat, robotUpdate.isOutOfCombat, sourceInfo);
-    changed |= mergeField(storedState.outOfCombatCountdown, robotUpdate.outOfCombatCountdown, sourceInfo);
-    changed |= mergeField(storedState.canRemoteHeal, robotUpdate.canRemoteHeal, sourceInfo);
-    changed |= mergeField(storedState.canRemoteAmmo, robotUpdate.canRemoteAmmo, sourceInfo);
+    changed |= mergeField(storedState.currentHealth, robotUpdate.currentHealth, sourceInfo, changes);
+    changed |= mergeField(storedState.currentHeat, robotUpdate.currentHeat, sourceInfo, changes);
+    changed |= mergeField(storedState.lastProjectileFireRate, robotUpdate.lastProjectileFireRate, sourceInfo, changes);
+    changed |= mergeField(storedState.reserved, robotUpdate.reserved, sourceInfo, changes);
+    changed |= mergeField(storedState.currentBufferEnergy, robotUpdate.currentBufferEnergy, sourceInfo, changes);
+    changed |= mergeField(storedState.currentExperience, robotUpdate.currentExperience, sourceInfo, changes);
+    changed |= mergeField(storedState.experienceForUpgrade, robotUpdate.experienceForUpgrade, sourceInfo, changes);
+    changed |= mergeField(storedState.totalProjectilesFired, robotUpdate.totalProjectilesFired, sourceInfo, changes);
+    changed |= mergeField(storedState.remainingAmmo, robotUpdate.remainingAmmo, sourceInfo, changes);
+    changed |= mergeField(storedState.isOutOfCombat, robotUpdate.isOutOfCombat, sourceInfo, changes);
+    changed |= mergeField(storedState.outOfCombatCountdown, robotUpdate.outOfCombatCountdown, sourceInfo, changes);
+    changed |= mergeField(storedState.canRemoteHeal, robotUpdate.canRemoteHeal, sourceInfo, changes);
+    changed |= mergeField(storedState.canRemoteAmmo, robotUpdate.canRemoteAmmo, sourceInfo, changes);
     if (changed) {
         storedState.robotId = robotUpdate.robotId;
         latestSessionByRobot_[robotId] = sourceInfo.sessionGeneration;
     } else if (inserted) {
         robotStateTable_.erase(position);
     }
+    if (output) *output=changes;
     return changed;
 }
 
-bool RobotStateStore::expireFields(const DataExpiryPolicy& policy, MonotonicTimePoint now) {
+bool RobotStateStore::expireFields(const DataExpiryPolicy& policy, MonotonicTimePoint now, bool offline) {
     bool changed = false;
     auto expire = [&](auto& field) {
-        auto& validity = field.sourceAndValidity;
-        if (policy.hasExpired(validity, now)) {
-            validity.freshness = DataFreshness::Stale;
-            changed = true;
-        }
+        changed |= refreshAge(field, policy, now, offline);
     };
     for (auto& entry : robotStateTable_) {
         auto& storedState = entry.second;

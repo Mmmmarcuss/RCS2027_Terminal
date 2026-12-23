@@ -23,9 +23,10 @@ int main(int argc, char** argv) {
     parser.addOption({"smoke-test", "Open the offline window briefly."});
     parser.addOption({"check-video", "Decode a local video file and print statistics.", "path"});
     parser.addOption({"play-video", "Display a local video in the operator window.", "path"});
+    parser.addOption({"video-udp","Listen for HEVC video on UDP 3334."});
     parser.process(qtApplication);
     if (parser.isSet("simulate") + parser.isSet("config") + parser.isSet("smoke-test") + parser.isSet("check-video")
-            + parser.isSet("play-video") > 1
+            + parser.isSet("play-video") > 1 || (parser.isSet("video-udp") && (parser.isSet("play-video") || parser.isSet("check-video")))
         || (parser.isSet("config") && parser.value("config").isEmpty())) {
         qCritical() << "Select one mode only, with a nonempty config path.";
         return 2;
@@ -97,7 +98,7 @@ int main(int argc, char** argv) {
         return 2;
     }
     terminal::app::AppBootstrap appBootstrap;
-    QString videoPath;
+    QString videoPath = parser.isSet("video-udp") ? QStringLiteral("udp:3334") : QString{};
     if (parser.isSet("play-video")) {
         const QFileInfo file(parser.value("play-video"));
         if (!file.isFile() || !file.isReadable()) {

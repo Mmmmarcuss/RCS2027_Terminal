@@ -51,6 +51,7 @@ public:
     double rawFps() const { return rawFps_; }
     double averageFps() const { return averageFps_; }
 
+    bool decodeHevc(const char* data, int size, const FrameCallback& callback);
 private:
     bool convertFrameToRgba(const AVFrame* sourceFrame, std::vector<std::uint8_t>& rgbaPixels);
     SwsContext* colorConverter_ = nullptr;

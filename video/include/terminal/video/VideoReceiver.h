@@ -11,6 +11,7 @@ namespace terminal::video {
 class VideoReceiver final : public IVideoFrameSource {
 public:
     ~VideoReceiver() override;
+    void startUdp(unsigned short port);
     void startFile(std::string path);
     void stop();
     SharedVideoFrame latestFrame(const VideoStreamId& streamId) const override;

@@ -9,6 +9,8 @@ StateSnapshot StateReader::snapshot() const {
     StateSnapshot currentState;
     currentState.stateRevision = stateRevision_;
     currentState.robotSnapshots = robotStateStore_.snapshots();
+    if (match_) currentState.matchSnapshot=match_->snapshot();
+    if (battlefield_) currentState.robotPositions=battlefield_->snapshots();
     return currentState;
 }
 
@@ -20,11 +22,24 @@ SubscriptionId StateReader::subscribe(StateObserver observer) {
 }
 
 void StateReader::unsubscribe(SubscriptionId subscriptionId) {
+    changeObservers_.erase(subscriptionId);
     observers_.erase(subscriptionId);
 }
 
-void StateReader::notifyStateChanged() {
-    ++stateRevision_;
+SubscriptionId StateReader::subscribeChanges(StateCategory category, ChangeObserver observer) {
+    if (!observer) return 0;
+    auto id=nextSubscriptionId_++;
+    changeObservers_.emplace(id,std::make_pair(category,std::move(observer)));
+    return id;
+}
+
+void StateReader::notifyStateChanged(StateChange change) {
+    change.revision=++stateRevision_;
+    const auto listeners=changeObservers_;
+    for (const auto& [id,item]:listeners)
+        if (changeObservers_.count(id) && (item.first==StateCategory::All ||
+            change.category==StateCategory::All || item.first==change.category)) item.second(change);
+    if (observers_.empty()) return;
     const auto currentState = snapshot();
     // 允许回调取消自己或下一位订阅者。
     const auto pending = observers_;

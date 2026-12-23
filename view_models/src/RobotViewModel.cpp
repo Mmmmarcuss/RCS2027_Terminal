@@ -20,7 +20,9 @@ QVariantMap displayField(const FieldState<T>& field) {
         valueText = QString::number(*field.value);
 
     return {{"valueText", valueText},
-            {"statusText", freshness == DataFreshness::Fresh ? QStringLiteral("有效") : QStringLiteral("已过期")}};
+            {"statusText", freshness == DataFreshness::Fresh ? QStringLiteral("有效") :
+                freshness == DataFreshness::Degraded ? QStringLiteral("延迟") :
+                freshness == DataFreshness::Expired ? QStringLiteral("已失效") : QStringLiteral("已过期")}};
 }
 }
 

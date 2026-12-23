@@ -13,19 +13,21 @@ AppBootstrap::~AppBootstrap() {
     expiryTimer_.stop();
     mqttTransport_.setCallbacks({});
     mqttTransport_.stop();
+    stateReader_.unsubscribe(matchSubscription_);
     stateReader_.unsubscribe(subscriptionId_);
 }
 
 bool AppBootstrap::start(const AppConfig& config, const QString& videoPath) {
     const auto robotId = config.mqttEndpoint.session.boundRobotId;
-    subscriptionId_ = stateReader_.subscribe([this, robotId](const StateSnapshot& currentState) {
-        for (const auto& robotSnapshot : currentState.robotSnapshots) {
-            if (robotSnapshot.robotId == robotId) {
-                robotViewModel_.updateFromSnapshot(robotSnapshot);
-                break;
-            }
-        }
-    });
+    messagePanel_.boundId=robotId.value;
+    dispatcher_.configure(robotId,config.robotFieldTimeout);
+    matchSubscription_ = stateReader_.subscribeChanges(state_management::StateCategory::Match,
+        [this](const auto&) { matchViewModel_.updateFromSnapshot(stateReader_.matchSnapshot()); });
+    subscriptionId_ = stateReader_.subscribeChanges(state_management::StateCategory::Robot,
+        [this,robotId](const state_management::StateChange& change) {
+            if (!change.robotId || *change.robotId==robotId)
+                robotViewModel_.updateFromSnapshot(stateReader_.robotSnapshotFor(robotId));
+        });
 
     const bool simulation = config.mqttEndpoint.session.runMode == RunMode::Simulation;
     messagePanel_.submit = [this, simulation](const CommandIntent& command) {
@@ -39,29 +41,37 @@ bool AppBootstrap::start(const AppConfig& config, const QString& videoPath) {
     static const int videoItemType = qmlRegisterType<VideoItem>("Terminal.Video", 1, 0, "VideoItem");
     Q_UNUSED(videoItemType);
     auto* context = qmlEngine_.rootContext();
+    context->setContextProperty("udpVideo", videoPath == QStringLiteral("udp:3334"));
     context->setContextProperty("videoEnabled", !videoPath.isEmpty());
     context->setContextProperty("videoPresenter", &videoPresenter_);
     context->setContextProperty("messagePanel", &messagePanel_);
     context->setContextProperty("competitionMode", !simulation && config.networkEnabled);
+    context->setContextProperty("matchViewModel", &matchViewModel_);
     context->setContextProperty("robotViewModel", &robotViewModel_);
     context->setContextProperty("linkStatusViewModel", &linkStatusViewModel_);
     context->setContextProperty("boundRobotId", robotId.value);
     context->setContextProperty("simulationEnabled", config.networkEnabled);
     qmlEngine_.load(QUrl(QStringLiteral("qrc:/ui/App.qml")));
     if (qmlEngine_.rootObjects().isEmpty()) return false;
-    if (!videoPath.isEmpty()) videoReceiver_.startFile(videoPath.toStdString());
+    if (videoPath == QStringLiteral("udp:3334")) videoReceiver_.startUdp(3334);
+    else if (!videoPath.isEmpty()) videoReceiver_.startFile(videoPath.toStdString());
     if (!config.networkEnabled) return true;
 
-    const state_management::DataExpiryPolicy policy(config.robotFieldTimeout);
-    QObject::connect(&expiryTimer_, &QTimer::timeout, &expiryTimer_, [this, policy] {
-        if (robotStateStore_.expireFields(policy, std::chrono::steady_clock::now()))
-            stateReader_.notifyStateChanged();
+    QObject::connect(&expiryTimer_, &QTimer::timeout, &expiryTimer_, [this] {
+        dispatcher_.tick(std::chrono::steady_clock::now());
     });
-    expiryTimer_.start(100);
+    expiryTimer_.start(50);
 
     MqttCallbacks callbacks;
-    callbacks.messageReceived = [this](const ReceivedMqttMessage& message) { receiveMessage(message); };
-    callbacks.statusChanged = [this](const MqttLinkStatus& status) { linkStatusViewModel_.updateLinkStatus(status);
+    // Qt MQTT 和计时器同属主线程。入队时保留到达时间，出队时再次校验会话。
+    callbacks.messageReceived = [this](const ReceivedMqttMessage& message) {
+        statistics_[message.topic].received(std::chrono::steady_clock::now());
+        QMetaObject::invokeMethod(&expiryTimer_, [this,message] { receiveMessage(message); },Qt::QueuedConnection);
+    };
+    callbacks.statusChanged = [this](const MqttLinkStatus& status) {
+        dispatcher_.setSession(status.sessionGeneration,status.state==ConnectionState::Connected ||
+            status.state==ConnectionState::Subscribing);
+        linkStatusViewModel_.updateLinkStatus(status);
         messagePanel_.updateLink(status);
     };
     callbacks.deliveryUpdated = [this](const MqttDeliveryUpdate& update) { messagePanel_.updateDelivery(update); };
@@ -77,19 +87,29 @@ bool AppBootstrap::start(const AppConfig& config, const QString& videoPath) {
 }
 
 void AppBootstrap::receiveMessage(const ReceivedMqttMessage& message) {
+    auto& stats=statistics_.at(message.topic);
+    --stats.pendingCount;
+    if (!dispatcher_.accepts(message.sourceInfo)) {
+        ++stats.rejectedCount;
+        return;
+    }
     const auto decoded = protocolCodec_.decode(message);
     if (!decoded.ok()) {
+        ++stats.decodeErrorCount;
         qWarning() << decoded.error().message.c_str();
         return;
     }
+    ++stats.decodedCount;
+    stats.fieldErrorCount+=decoded.value().fieldErrors.size();
     for (const auto& issue : decoded.value().fieldErrors)
         qWarning() << issue.fieldName.c_str() << issue.error.message.c_str();
     messagePanel_.receive(decoded.value());
-    bool changed = false;
-    for (const auto& update : decoded.value().stateUpdates) {
-        if (const auto* robotUpdate = std::get_if<RobotDynamicUpdate>(&update))
-            changed |= robotStateStore_.applyDynamicUpdate(*robotUpdate);
-    }
-    if (changed) stateReader_.notifyStateChanged();
+    bool applied=false;
+    for (const auto& update:decoded.value().stateUpdates)
+        applied |= dispatcher_.apply(update);
+    if (applied) {
+        ++stats.appliedCount;
+        stats.lastAppliedAt=std::chrono::steady_clock::now();
+    } else if (!decoded.value().stateUpdates.empty()) ++stats.rejectedCount;
 }
 }

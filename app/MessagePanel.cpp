@@ -140,6 +140,11 @@ QStringList MessagePanel::outgoing() const { return topicNames(protocol::MqttTop
 
 void MessagePanel::updateLink(const MqttLinkStatus& link) {
     connected_ = link.state == ConnectionState::Connected;
+    if(!connected_ || generation_!=link.sessionGeneration){
+        state_={};
+        stopStream();
+        emit stateChanged();
+    }
     generation_ = link.sessionGeneration;
     if (!connected_) {
         streamTimer_.stop();
@@ -152,6 +157,21 @@ void MessagePanel::updateLink(const MqttLinkStatus& link) {
 void MessagePanel::receive(const DecodedMessageContents& contents) {
     const auto name = QString::fromStdString(contents.messageName);
     const auto json = QJsonDocument::fromJson(QByteArray::fromStdString(contents.fieldsJson));
+    if(connected_ && contents.fieldErrors.empty()){
+        QJsonObject fields;
+        const auto object=json.object();
+        for(auto it=object.begin();it!=object.end();++it){
+            QString key;
+            bool upper=false;
+            for(auto c:it.key()){
+                if(c=='_'){upper=true;continue;}
+                key+=upper?c.toUpper():c;
+                upper=false;
+            }
+            fields[key]=it.value();
+        }
+        state_.apply(name,fields,boundId,clock_.elapsed());
+    }
     auto text = QDateTime::currentDateTime().toString("hh:mm:ss.zzz") + "\n" + QString::fromUtf8(json.toJson());
     if (name == "RadarInfoToClient")
         text += "雷达外层格式待核验，原始 HEX\n" + QByteArray(
@@ -173,6 +193,10 @@ void MessagePanel::updateDelivery(const MqttDeliveryUpdate& update) {
 }
 
 MessagePanel::MessagePanel() {
+    clock_.start();
+    auto timer=new QTimer(this);
+    connect(timer,&QTimer::timeout,this,[this]{if(connected_) emit stateChanged();});
+    timer->start(250);
     streamTimer_.setSingleShot(true);
     streamTimer_.setTimerType(Qt::PreciseTimer);
     streamTimer_.setInterval(std::chrono::nanoseconds(13333334));
@@ -219,6 +243,13 @@ bool MessagePanel::send(QString name, QString fields) {
     else if (!parseCommand(name, QJsonDocument::fromJson(fields.toUtf8()).object(), command.payload))
         delivery_ = "请检查 JSON 字段名、数量和类型";
     else {
+        if(auto common=std::get_if<CommonCommandIntent>(&command.payload);
+           common && (common->commandType==3 || common->commandType==4)
+           && !state_.canRevive(common->commandType==4,clock_.elapsed())){
+            delivery_="复活资格未知、过期或不允许";
+            emit deliveryChanged();
+            return false;
+        }
         const auto result = submit(command);
         if (result.ok()) return true;
         delivery_ = QString::fromStdString(result.error().message);

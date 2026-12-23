@@ -16,8 +16,8 @@ void visitSamples(Visitor visit) {
         sample.setStageCountdownSec(420);
         sample.setStageElapsedSec(0);
         sample.setIsPaused(true);
-        sample.setGameResult(0);
-        sample.setEndReason(0);
+        sample.setGameResult(255);
+        sample.setEndReason(255);
         visit("GameStatus", sample);
     }
     {
@@ -32,7 +32,7 @@ void visitSamples(Visitor visit) {
         sample.setEnemyBaseShield(1);
         sample.setOutpostBHealth(1);
         sample.setOutpostBStatus(1);
-        sample.setRobotHealth(QtProtobuf::uint32List(1, 1));
+        sample.setRobotHealth(QtProtobuf::uint32List{400,200,200,300,400,200,200,300});
         sample.setRobotBullets(QtProtobuf::int32List(1, 1));
         sample.setTotalDamageAlly(1);
         sample.setTotalDamageEnemy(1);
@@ -79,7 +79,7 @@ void visitSamples(Visitor visit) {
         sample.setIsPendingRespawn(false);
         sample.setTotalRespawnProgress(1);
         sample.setCurrentRespawnProgress(1);
-        sample.setCanFreeRespawn(true);
+        sample.setCanFreeRespawn(false);
         sample.setGoldCostForRespawn(1);
         sample.setCanPayForRespawn(true);
         visit("RobotRespawnStatus", sample);

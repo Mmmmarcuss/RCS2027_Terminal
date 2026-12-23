@@ -10,7 +10,7 @@
 namespace terminal::transport {
 MqttTransport::MqttTransport() {
     reconnectTimer_.setSingleShot(true);
-    reconnectTimer_.setInterval(2000);
+
     QObject::connect(&reconnectTimer_, &QTimer::timeout, &reconnectTimer_, [this] { connectToBroker(); });
 }
 
@@ -57,7 +57,9 @@ void MqttTransport::reportStatus(ConnectionState state) {
 
 void MqttTransport::retryConnection() {
     if (!isRunning_ || reconnectTimer_.isActive()) return;
-    reconnectTimer_.start();
+    constexpr int delays[]{100,200,500,1000};
+    reconnectTimer_.start(delays[retryStep_]);
+    retryStep_=std::min(3,retryStep_+1);
     cancelPending();
     reportStatus(ConnectionState::Fault);
 }
@@ -81,8 +83,10 @@ void MqttTransport::connectToBroker() {
     });
     QObject::connect(client, &QMqttClient::connected, client, [this] {
         if (reconnectTimer_.isActive()) return;
+        confirmedTopics_=0;
+        if (!topics_.empty()) reportStatus(ConnectionState::Subscribing);
         for (const auto& topic : topics_) subscribeToTopic(topic);
-        if (!reconnectTimer_.isActive()) reportStatus(ConnectionState::Connected);
+        if (topics_.empty() && !reconnectTimer_.isActive()) reportStatus(ConnectionState::Connected);
     });
     QObject::connect(client, &QMqttClient::disconnected, client, [this] { retryConnection(); });
     QObject::connect(client, &QMqttClient::errorChanged, client, [this](QMqttClient::ClientError error) {
@@ -113,7 +117,12 @@ void MqttTransport::subscribeToTopic(const std::string& topic) {
     }
     QObject::connect(subscription, &QMqttSubscription::stateChanged, mqttClient_.get(),
                      [this](QMqttSubscription::SubscriptionState state) {
+        if (!isRunning_ || reconnectTimer_.isActive()) return;
         if (state == QMqttSubscription::Error) retryConnection();
+        if (state == QMqttSubscription::Subscribed && ++confirmedTopics_==topics_.size()) {
+            retryStep_=0;
+            reportStatus(ConnectionState::Connected);
+        }
     });
     QObject::connect(subscription, &QMqttSubscription::messageReceived, mqttClient_.get(),
                      [this](const QMqttMessage& packet) {
@@ -148,6 +157,8 @@ OperationStatus MqttTransport::publish(const MqttPublishRequest& request) {
     const auto now = steady_clock::now();
     if (!isRunning_ || reconnectTimer_.isActive() || !mqttClient_ || mqttClient_->state() != QMqttClient::Connected)
         return OperationStatus::failure({OperationErrorCode::NotConnected, "MQTT disconnected"});
+    if (confirmedTopics_!=topics_.size())
+        return OperationStatus::failure({OperationErrorCode::NotConnected,"Subscriptions pending"});
     if (request.sessionGeneration != sessionGeneration_)
         return OperationStatus::failure({OperationErrorCode::WrongSession, "Session changed"});
     if (request.deadline && now >= *request.deadline)

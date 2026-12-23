@@ -7,8 +7,16 @@ namespace terminal::state_management {
 class DataExpiryPolicy {
 public:
     explicit DataExpiryPolicy(Milliseconds timeout);
+    // 单参数构造保留原有单阈值测试；运行时使用分级策略。
+    static DataExpiryPolicy graded(Milliseconds stale) {
+        DataExpiryPolicy policy(stale);
+        policy.graded_=true;
+        return policy;
+    }
+    DataFreshness level(const FieldSourceAndValidity& validity, MonotonicTimePoint now) const;
     bool hasExpired(const FieldSourceAndValidity& validity, MonotonicTimePoint now) const;
 private:
     Milliseconds timeout_;
+    bool graded_ = false;
 };
 }

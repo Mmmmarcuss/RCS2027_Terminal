@@ -1,5 +1,6 @@
 // 用途：检查 HEVC 支持，读取视频流并逐帧解码本地文件。
 // 开发说明：重新打开前先释放旧输入，允许重复关闭。
+#include <algorithm>
 #include "terminal/video/FfmpegVideoDecoder.h"
 #include <algorithm>
 #include <cstdlib>
@@ -161,7 +162,7 @@ VideoFrameTiming FfmpegVideoDecoder::frameTiming(const AVFrame* frame) const {
     VideoFrameTiming timing;
     timing.clockDomainId = "local-steady";
     timing.decodedAt = std::chrono::steady_clock::now();
-    const auto timeBase = formatContext_->streams[videoStreamIndex_]->time_base;
+    const auto timeBase = formatContext_ ? formatContext_->streams[videoStreamIndex_]->time_base : AVRational{1,60};
     const auto toUs = [timeBase](int64_t ticks) {
         return std::chrono::microseconds(av_rescale_q(ticks, timeBase, AVRational{1, 1000000}));
     };
@@ -241,6 +242,34 @@ bool FfmpegVideoDecoder::decodePacket(const AVPacket* packet, AVFrame* frame, De
     }
 }
 #endif
+
+bool FfmpegVideoDecoder::decodeHevc(const char* data, int size, const FrameCallback& callback) {
+    if (!decoderContext_) {
+        auto codec = avcodec_find_decoder(AV_CODEC_ID_HEVC);
+        if (!codec || !(decoderContext_=avcodec_alloc_context3(codec))) return false;
+        decoderContext_->thread_type = FF_THREAD_SLICE;
+        decoderContext_->thread_count = 4;
+        rawFps_=60;
+        if (avcodec_open2(decoderContext_,codec,nullptr)<0) {
+            avcodec_free_context(&decoderContext_);
+            return false;
+        }
+    }
+    auto packet=av_packet_alloc();
+    auto frame=av_frame_alloc();
+    auto skipped=av_frame_alloc();
+    bool ok=false;
+    if(packet && frame && skipped && av_new_packet(packet,size)==0) {
+        std::copy_n(data,size,packet->data);
+        FrameFilter filter;
+        DecodeSession session{callback,filter,skipped,{}};
+        ok=decodePacket(packet,frame,session);
+    }
+    av_packet_free(&packet);
+    av_frame_free(&frame);
+    av_frame_free(&skipped);
+    return ok;
+}
 
 bool FfmpegVideoDecoder::decodeFile(const FrameCallback& onFrame, const std::atomic<bool>* stopRequested,
                                     const FrameFilter& shouldConvert)

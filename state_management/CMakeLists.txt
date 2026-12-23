@@ -10,6 +10,7 @@ add_library(terminal_state_management STATIC
     src/LinkStatusStore.cpp
     src/DataExpiryPolicy.cpp
     src/StateReader.cpp
+    src/StateUpdateDispatcher.cpp
 )
 target_link_libraries(terminal_state_management PUBLIC terminal::contracts)
 target_include_directories(terminal_state_management PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include")

@@ -87,6 +87,11 @@ int main(int argc, char** argv) {
         const auto* item = window->findChild<QObject*>(name);
         return item ? item->property("text").toString() : QString{};
     };
+    if (!waitUntil([&] {
+        auto text=labelText("matchBar");
+        return text.contains("07:00") && text.contains(QStringLiteral("暂停"))
+            && text.contains(QStringLiteral("准备")) && !text.contains(QStringLiteral("平局"));
+    })) return 52;
     if (window->findChild<QObject*>("reservedLabel")) return 16;
     if (labelText("currentHeatLabel") != QStringLiteral("12.5") ||
         labelText("currentHeatStatus") != QStringLiteral("有效")) return 21;
@@ -159,9 +164,17 @@ int main(int argc, char** argv) {
     if (!expect("0", QStringLiteral("已过期")) || !connected()) return 10;
     broker.stop();
     if (!waitUntil([&] { return !connected(); })) return 11;
+    if (!labelText("matchBar").contains(QStringLiteral("失效"))) return 53;
     if (panel.send("CommonCommand", panel.sample("CommonCommand"))) return 46;
     if (!startBroker() || !waitUntil(connected, 8000)) return 12;
-    if (!expect("0", QStringLiteral("已过期"))) return 13;
+    if (!expect("0", QStringLiteral("已失效"))) return 13;
     simulator.start(args[2], {portText});
     if (!expect("90", QStringLiteral("有效"))) return 14;
+    bool verified=false;
+    for (const auto& [topic,stats]:appBootstrap.topicStatistics()) {
+        if (topic.find("RobotDynamicStatus")==std::string::npos) continue;
+        verified=stats.appliedCount>=2 && stats.decodedCount>=stats.appliedCount
+            && stats.lastAppliedAt && stats.lastReceivedAt && stats.receivedCount>=stats.decodedCount;
+    }
+    if (!verified) return 51;
 }

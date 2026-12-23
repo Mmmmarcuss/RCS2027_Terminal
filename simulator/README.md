@@ -17,3 +17,16 @@
 - 地图、性能、哨兵、飞镖、装配、能量机关和部分通用指令有简化反馈。键鼠和自定义控制只记录。反馈不校验比赛资格、经济、命中、装配过程或执行时序。哨兵结果固定模拟成功。雷达沿用项目暂定格式。
 - 暂停发包后，客户端连接保持，默认约 5 秒后动态字段过期。此时单发损坏包应无法恢复有效状态。再单发正常动态状态验证恢复。
 - 自动测试用 ctest --preset qt-debug。referee_scenarios 检查场景回读及无效输入，referee_loopback 用临时端口验证真实 MQTT 补弹回路。旧命令行程序继续用于 simulation_window。
+
+## UDP 图传模拟器
+
+`referee_system` 保留 MQTT 工具，`video_stream` 独立发送视频，无需启动 Broker。
+在项目根目录、Qt 和 FFmpeg 的 bin 已加入 PATH 时，先启动终端，再运行发送端。
+
+```powershell
+Start-Process .\build\qt-debug\app\RCS2027_Terminal.exe -ArgumentList '--video-udp'
+.\build\qt-debug\simulator\VideoStreamSimulator.exe ..\TestData\Video\test.h265
+```
+
+仅支持裸 HEVC 文件，按 60 FPS 向 127.0.0.1 的 UDP 3334 端口发送一次。
+接收端监听所有 IPv4 接口，测试时保持单一发送源。默认组帧上限 4 MiB，等待 50 ms。

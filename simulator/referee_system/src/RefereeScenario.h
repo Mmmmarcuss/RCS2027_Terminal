@@ -106,7 +106,34 @@ struct RefereeScenario {
         const int step = qMin(remaining, seconds);
         game["stageCountdownSec"] = remaining - step;
         game["stageElapsedSec"] = qMin<qint64>(2147483647, game.value("stageElapsedSec").toInteger() + step);
+        auto& revive=packets["RobotRespawnStatus"];
+        if(revive.value("isPendingRespawn").toBool()){
+            auto& robot=packets["RobotStaticStatus"];
+            auto& global=packets["GlobalUnitStatus"];
+            const int rate=global.value("baseHealth").toInteger(10000)<4000?4:1;
+            const auto total=revive.value("totalRespawnProgress").toInteger();
+            auto current=revive.value("currentRespawnProgress").toInteger();
+            if(total>0 && robot.value("connectionState").toInt()==1){
+                current=qMin(total,current+qint64(step)*rate);
+                revive["currentRespawnProgress"]=current;
+                revive["canFreeRespawn"]=current==total;
+            }
+            setLocalHealth(0);
+        }
         if (remaining == step) game["isPaused"] = true;
+    }
+
+    void setLocalHealth(int hp){
+        auto& robot=packets["RobotStaticStatus"];
+        robot["aliveState"]=hp>0?1:2;
+        packets["RobotDynamicStatus"]["currentHealth"]=hp;
+        auto& global=packets["GlobalUnitStatus"];
+        auto values=global.value("robotHealth").toArray();
+        const int index=QList<int>{1,3,4,7}.indexOf(robot.value("robotId").toInt()%100);
+        if(index>=0 && values.size()==8){
+            values[index]=hp;
+            global["robotHealth"]=values;
+        }
     }
 
     QString respond(const QString& name, const Fields& f) {
@@ -128,6 +155,25 @@ struct RefereeScenario {
             topic = "RobotDynamicStatus";
             result = packets[topic];
             const int type = f["cmdType"].toInt();
+            if(type==3 || type==4){
+                auto& revive=packets["RobotRespawnStatus"];
+                if(!revive.value("isPendingRespawn").toBool() ||
+                   !revive.value(type==3?"canFreeRespawn":"canPayForRespawn").toBool()) return {};
+                int maxHp=packets["RobotStaticStatus"].value("maxHealth").toInt();
+                if(maxHp<=0) return {};
+                if(type==4){
+                    auto& logistics=packets["GlobalLogisticsStatus"];
+                    auto balance=logistics.value("remainingEconomy").toInteger(-1);
+                    auto cost=revive.value("goldCostForRespawn").toInteger(-1);
+                    if(cost<0 || balance<cost) return {};
+                    logistics["remainingEconomy"]=balance-cost;
+                }
+                revive["isPendingRespawn"]=false;
+                revive["canFreeRespawn"]=false;
+                revive["canPayForRespawn"]=false;
+                setLocalHealth(type==3?qMax(1,maxHp/10):maxHp);
+                return "RobotRespawnStatus";
+            }
             if (type == 1 || type == 2)
                 result["remainingAmmo"] = qMin<qint64>(4294967295LL, result.value("remainingAmmo").toInteger() + f["param"].toInteger());
             else if (type == 6) result["currentHealth"] = packets["RobotStaticStatus"].value("maxHealth");

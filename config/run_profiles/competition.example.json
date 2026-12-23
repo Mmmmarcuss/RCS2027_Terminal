@@ -4,5 +4,5 @@
   "networkEnabled": false,
   "mqtt": {"host": "192.168.12.1", "port": 3333, "clientId": ""},
   "boundRobotId": null,
-  "robotFieldTimeoutMs": 5000
+  "robotFieldTimeoutMs": 500
 }

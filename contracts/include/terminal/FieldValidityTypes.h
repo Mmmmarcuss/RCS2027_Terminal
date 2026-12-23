@@ -16,7 +16,7 @@ namespace terminal {
 using MonotonicTimePoint = std::chrono::steady_clock::time_point;
 using Milliseconds = std::chrono::milliseconds;
 enum class DataSourceKind { Unknown, Official, RobotCustom, TeamTerminal, Simulator, Replay };
-enum class DataFreshness { Unknown, Fresh, Stale };
+enum class DataFreshness { Unknown, Fresh, Degraded, Stale, Expired };
 struct DataSourceInfo {
     DataSourceKind sourceKind = DataSourceKind::Unknown;
     TerminalId sourceTerminalId;

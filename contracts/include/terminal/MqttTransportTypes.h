@@ -13,7 +13,7 @@
 
 namespace terminal {
 using ByteBuffer = std::vector<std::uint8_t>;
-enum class ConnectionState { Disconnected, Connecting, Connected, Fault };
+enum class ConnectionState { Disconnected, Connecting, Connected, Fault, Subscribing };
 enum class MqttQos : std::uint8_t { AtMostOnce = 0, AtLeastOnce = 1 };
 struct MqttEndpoint {
     std::string host;

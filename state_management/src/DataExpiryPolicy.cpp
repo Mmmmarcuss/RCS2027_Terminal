@@ -5,8 +5,16 @@
 namespace terminal::state_management {
 DataExpiryPolicy::DataExpiryPolicy(Milliseconds timeout) : timeout_(timeout) {}
 
+DataFreshness DataExpiryPolicy::level(const FieldSourceAndValidity& v, MonotonicTimePoint now) const {
+    if (!v.lastValidReceivedAt || v.freshness == DataFreshness::Expired) return v.freshness;
+    const auto age = now - *v.lastValidReceivedAt;
+    if (graded_ && age >= timeout_ * 2) return DataFreshness::Expired;
+    if (age >= timeout_) return DataFreshness::Stale;
+    if (graded_ && age >= timeout_ * 3 / 5) return DataFreshness::Degraded;
+    return DataFreshness::Fresh;
+}
 bool DataExpiryPolicy::hasExpired(const FieldSourceAndValidity& validity, MonotonicTimePoint now) const {
-    return validity.freshness == DataFreshness::Fresh && validity.lastValidReceivedAt
+    return validity.lastValidReceivedAt
         && now - *validity.lastValidReceivedAt >= timeout_;
 }
 }

@@ -1,8 +1,15 @@
-/**
- * 文件功用：统一来源的分域状态管理：MatchStateStore的模块预留入口。
- * 开发说明：当前只有前向声明，尚未实现业务；负责人按contracts接口补充类定义，不把外部库类型加入公共契约。
- */
+// 保存当前比赛状态，由统一入口在主线程写入。
 #pragma once
+#include "FieldUpdate.h"
+#include <map>
 namespace terminal::state_management {
-class MatchStateStore;
+class MatchStateStore {
+public:
+    bool apply(const MatchUpdate& update, FieldChanges& changes);
+    bool expireFields(const DataExpiryPolicy& policy, MonotonicTimePoint now, bool offline);
+    MatchSnapshot snapshot() const { return state_; }
+private:
+    MatchSnapshot state_;
+    std::optional<MonotonicTimePoint> lastUpdate_;
+};
 }

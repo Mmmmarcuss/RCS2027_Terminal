@@ -43,6 +43,10 @@ DecodeResult decodePacket(const ReceivedMqttMessage& message, const std::string&
         if (status.hasBlueScore()) match.blueScore = status.blueScore();
         if (status.hasCurrentStage()) match.stageCode = status.currentStage();
         if (status.hasStageCountdownSec()) match.remainingSeconds = status.stageCountdownSec();
+        if (status.hasStageElapsedSec()) match.elapsedSeconds = status.stageElapsedSec();
+        if (status.hasIsPaused()) match.isPaused = status.isPaused();
+        if (status.hasGameResult()) match.gameResult = status.gameResult();
+        if (status.hasEndReason()) match.endReason = status.endReason();
         contents.stateUpdates.emplace_back(match);
     } else if constexpr (std::is_same_v<Packet, RobotPosition>) {
         RobotPositionUpdate position;

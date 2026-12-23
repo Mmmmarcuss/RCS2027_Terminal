@@ -27,6 +27,8 @@ private:
     std::vector<std::string> topics_;
     std::unique_ptr<QMqttClient> mqttClient_;
     QTimer reconnectTimer_;
+    std::size_t confirmedTopics_ = 0;
+    int retryStep_ = 0;
     SessionGeneration sessionGeneration_ = 0;
     void cancelPending();
     std::map<qint32, RequestId> pending_;
