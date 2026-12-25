@@ -143,7 +143,7 @@ void MessagePanel::updateLink(const MqttLinkStatus& link) {
     if(!connected_ || generation_!=link.sessionGeneration){
         state_={};
         stopStream();
-        emit stateChanged();
+        refreshSnapshot();
     }
     generation_ = link.sessionGeneration;
     if (!connected_) {
@@ -192,10 +192,20 @@ void MessagePanel::updateDelivery(const MqttDeliveryUpdate& update) {
     emit deliveryChanged();
 }
 
+void MessagePanel::refreshSnapshot() {
+    // QML 遍历字段期间，同一批键和值不能因为跨过过期时刻而变化。
+    const auto now = clock_.elapsed();
+    statusSnapshot_ = state_.snapshot(now);
+    healthSnapshot_ = state_.healthRows(boundId, now);
+    historySnapshot_ = state_.events;
+    emit stateChanged();
+}
+
 MessagePanel::MessagePanel() {
     clock_.start();
+    refreshSnapshot();
     auto timer=new QTimer(this);
-    connect(timer,&QTimer::timeout,this,[this]{if(connected_) emit stateChanged();});
+    connect(timer, &QTimer::timeout, this, [this] { if (connected_) refreshSnapshot(); });
     timer->start(250);
     streamTimer_.setSingleShot(true);
     streamTimer_.setTimerType(Qt::PreciseTimer);

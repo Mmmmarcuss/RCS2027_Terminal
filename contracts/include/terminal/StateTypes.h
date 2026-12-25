@@ -8,6 +8,7 @@
 
 #include "FieldValidityTypes.h"
 #include "GeometryTypes.h"
+#include "MapTypes.h"
 #include "ArmFeedbackTypes.h"
 #include <optional>
 #include <variant>
@@ -85,12 +86,13 @@ struct RobotPositionSnapshot {
     FieldState<CartesianPosition> position;
     FieldState<double> yawRadians;
 };
-using StateUpdate = std::variant<MatchUpdate, RobotDynamicUpdate, RobotPositionUpdate, ArmFeedbackUpdate>;
+using StateUpdate = std::variant<MatchUpdate, RobotDynamicUpdate, RobotPositionUpdate, ArmFeedbackUpdate, MapUpdate>;
 struct StateSnapshot {
     StateRevision stateRevision = 0;
     MatchSnapshot matchSnapshot;
     std::vector<RobotDynamicSnapshot> robotSnapshots;
     std::vector<RobotPositionSnapshot> robotPositions;
     std::vector<ArmFeedbackSnapshot> armFeedbackSnapshots;
+    MapSnapshot map;
 };
 }

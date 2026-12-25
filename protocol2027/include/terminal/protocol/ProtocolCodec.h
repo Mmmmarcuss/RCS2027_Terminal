@@ -5,7 +5,9 @@
 
 namespace terminal::protocol {
 class ProtocolCodec final : public IOfficialProtocolCodec {
+    MapCalibration mapCalibration_;
 public:
+    void setMapCalibration(const MapCalibration& calibration) { mapCalibration_=calibration; }
     OperationResult<DecodedMessageContents> decode(const ReceivedMqttMessage& message) const override;
     OperationResult<EncodedMqttCommand> encode(const CommandIntent& command) const override;
 };

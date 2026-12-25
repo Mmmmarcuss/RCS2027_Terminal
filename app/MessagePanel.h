@@ -21,9 +21,9 @@ class MessagePanel final : public QObject {
     QElapsedTimer clock_;
 public:
     int boundId=0;
-    QVariantList teamHealth() const {return state_.healthRows(boundId,clock_.elapsed());}
-    QVariantMap status() const {return state_.snapshot(clock_.elapsed());}
-    QVariantList history() const {return state_.events;}
+    QVariantList teamHealth() const { return healthSnapshot_; }
+    QVariantMap status() const { return statusSnapshot_; }
+    QVariantList history() const { return historySnapshot_; }
     Q_INVOKABLE QVariantMap attributes(int number,int level,int chassis,int shooter,int assembly) const {
         return state_management::ruleAttributes(number,level,chassis,shooter,assembly);
     }
@@ -52,6 +52,10 @@ signals:
     void deliveryChanged();
     void linkChanged();
 private:
+    void refreshSnapshot();
+    QVariantMap statusSnapshot_;
+    QVariantList healthSnapshot_;
+    QVariantList historySnapshot_;
     QChronoTimer streamTimer_;
     QString streamName_;
     QString streamFields_;

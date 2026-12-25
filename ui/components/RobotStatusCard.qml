@@ -11,7 +11,7 @@ Item {
     }
     Text {
         anchors { right: parent.right; verticalCenter: robotTitle.verticalCenter }
-        text: simulationEnabled ? "本机 MQTT 模拟器" : "离线预览 · 使用 --simulate 接收数据"
+        text: competitionMode ? "裁判系统" : simulationEnabled ? "本机 MQTT 模拟器" : "离线预览 · 使用 --simulate 接收数据"
         color: "#a3bad0"
         font.pixelSize: 15
     }

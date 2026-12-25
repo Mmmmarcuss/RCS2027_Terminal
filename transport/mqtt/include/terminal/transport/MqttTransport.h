@@ -2,6 +2,7 @@
 // 开发说明：对外接口见下方声明，实现放在对应的 cpp 文件。
 #pragma once
 #include "terminal/interfaces/IMqttTransport.h"
+#include "terminal/MapTypes.h"
 #include <QMqttClient>
 #include <QTimer>
 #include <memory>
@@ -11,6 +12,7 @@ namespace terminal::transport {
 class MqttTransport final : public IMqttTransport {
 public:
     MqttTransport();
+    void setMapRole(MapRole role) { mapRole_=role; }
     ~MqttTransport() override;
     void setCallbacks(MqttCallbacks callbacks) override;
     OperationStatus start(const MqttEndpoint& endpoint) override;
@@ -22,6 +24,7 @@ private:
     void subscribeToTopic(const std::string& topic);
     void retryConnection();
     void reportStatus(ConnectionState state);
+    MapRole mapRole_=MapRole::Observer;
     MqttEndpoint endpoint_;
     MqttCallbacks callbacks_;
     std::vector<std::string> topics_;

@@ -1,10 +1,17 @@
 # RCS2027 Terminal
 
-第三阶段已接入 2027 V1.0.0 表 2-1 的 23 类下行和 9 类上行。默认离线，已完成本机联调，现场兼容性待验证。
+已接入 2027 V1.0.0 表 2-1 的 23 类下行和 9 类上行。第 06 阶段已完成地图本机联调。默认离线，现场兼容性待验证。
+
+## 地图联调
+
+1. 用 Qt Creator 构建 RefereeSimulator 和 RCS2027_Terminal。先关掉旧的 RobotStatusSimulator，避免两个模拟器同时发包。
+2. 启动 [RefereeSimulator](simulator/README.md)，点击「连接本机」，勾选「地图联调」和「模拟指令反馈」，点击「开始发包」。
+3. 给终端填写运行参数 `--simulate`。按 M 或点击「地图」展开 [2027 赛场底图](resources/maps/RMUC2027/battlefield.svg)，左键选点后点击「发送标记」。白色十字是草稿，金色菱形是收到的标记。右键拖动放大后的地图，点击百分比复位。
+4. 端口和绑定编号分别见 [模拟配置](config/run_profiles/simulation.example.json)。地图角色在 `map.role` 中设置。正式配置默认 `observer`，只可查看。场地坐标、角度和路径增量的标定项见 [地图约定](docs/contracts_guide.md)。
 
 ## 本地视频预览
 
-在项目根目录运行以下 PowerShell 命令。播放模式独立于 MQTT，优先按媒体时间戳播放，缺失时依次使用帧时长、流帧率和 30 FPS 兜底。结束时保留末帧。尚未接入 UDP 图传。替换为 `--check-video` 可只检查解码统计。
+在项目根目录运行以下 PowerShell 命令。播放模式独立于 MQTT，优先按媒体时间戳播放，缺失时依次使用帧时长、流帧率和 30 FPS 兜底。结束时保留末帧。使用 `--video-udp` 另行接收 UDP 图传。替换为 `--check-video` 可只检查解码统计。
 
 ```powershell
 $env:Path = "D:\Tools\ffmpeg\bin;D:\Qt\6.12.1\msvc2022_64\bin;" + $env:Path
@@ -46,9 +53,9 @@ Qt Creator 打开根 CMakeLists.txt，选择客户端目标并在运行参数中
 
 1. 打开“裁判系统消息”，左侧选择下行 Topic 查看时间和单包 JSON。bytes 显示为 Base64。模拟器每秒发送一组样本，触发消息也定期发送，不模拟真实业务结果。
 2. 右侧按示例填写 JSON，bytes 输入十进制数组。CustomControl 至多 60 字节，地图 robot_id 固定 7 字节。模拟器可在终端运行查看收包日志。
-3. 键鼠和自定义流按住发送固定参数，QoS 0，目标上限 75 Hz，实际频率受系统调度影响。尚未接入物理设备采样。其余指令单发，QoS 1。地图保守间隔 3 秒，其他触发指令至少间隔 100 毫秒。
+3. 键鼠和自定义流按住发送固定参数，QoS 0，目标上限 75 Hz，实际频率受系统调度影响。尚未接入物理设备采样。其余指令单发，QoS 1。地图按配置限频，云台手至少间隔 0.5 秒，半自动操作手至少间隔 3 秒且仅发给本机。其他触发指令至少间隔 100 毫秒。
 4. Broker 确认仅表示代理收包。哨兵执行反馈见 SentryCtrlResult，resultCode 为 0 表示成功。断线停止周期发送，不重放旧指令。
-5. 第 2.2.19 节印刷页 67–68 的 RadarInfoToClient 示例缺少编号。暂按字段 1 的 repeated uint32 解析并显示原始 HEX，待官方更正或实机复核。
+5. 第 2.2.19 节印刷页 67–68 的 RadarInfoToClient 示例缺少编号。模拟模式临时按 8 组坐标与标志解析。正式模式只显示原始 HEX，待官方更正或实机复核。
 
 ## 现场配置
 

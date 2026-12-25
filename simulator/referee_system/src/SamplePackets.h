@@ -2,8 +2,51 @@
 // 开发说明：默认值为测试数据，不能据此推断比赛初值。
 #pragma once
 #include "robomaster2027.qpb.h"
+#include <cmath>
 
 namespace simulation {
+// 地图联调使用同一组米制点生成定位、模拟雷达和路线。地形不参与碰撞判定。
+inline RobotPosition movingPosition(double seconds, unsigned robotId) {
+    const double t=seconds/4;
+    const bool blue=robotId>=100;
+    RobotPosition packet;
+    packet.setRobotId(robotId);
+    packet.setX(float((blue ? 19 : 9) + 3 * std::sin(t)));
+    packet.setY(float(7.5 + 3 * std::cos(t)));
+    packet.setYaw(float(std::fmod(90 + t*180/3.14159265,360.0)));
+    return packet;
+}
+inline RadarInfoToClient radarFrame(double seconds, bool blue) {
+    // 暂用 8 组三元组模拟，单位厘米，顺序为敌方 1/3/4/7、己方 1/3/4/7。
+    constexpr int xs[]={2180,1870,2460,1670,430,900,630,1140};
+    constexpr int ys[]={420,1180,930,600,1110,780,310,930};
+    QtProtobuf::uint32List values;
+    for (int i=0;i<8;++i) {
+        int x=xs[i]+int(110*std::sin(seconds/3+i));
+        int y=ys[i]+int(95*std::cos(seconds/3+i));
+        values.append(blue?2800-x:x);
+        values.append(blue?1500-y:y);
+        values.append(i==1?1:0);
+    }
+    RadarInfoToClient packet;
+    packet.setRadarSingleRobotInfo(values);
+    return packet;
+}
+inline RobotPathPlanInfo sentryPath(bool blue) {
+    RobotPathPlanInfo packet;
+    packet.setIntention(3);
+    packet.setStartPosX(blue?166:114);
+    packet.setStartPosY(blue?57:93);
+    QtProtobuf::int32List dx,dy;
+    for (int i=1;i<=49;++i) {
+        dx.append((blue?-1:1)*i);
+        dy.append((blue?-1:1)*int(13*std::sin(i/8.0)-0.62*i));
+    }
+    packet.setOffsetX(dx);
+    packet.setOffsetY(dy);
+    packet.setSenderId(blue?107:7);
+    return packet;
+}
 template<class Visitor>
 void visitSamples(Visitor visit) {
     {
@@ -22,16 +65,16 @@ void visitSamples(Visitor visit) {
     }
     {
         GlobalUnitStatus sample;
-        sample.setBaseHealth(1);
+        sample.setBaseHealth(9200);
         sample.setBaseStatus(1);
         sample.setBaseShield(1);
-        sample.setOutpostRHealth(1);
+        sample.setOutpostRHealth(860);
         sample.setOutpostRStatus(1);
-        sample.setEnemyBaseHealth(1);
+        sample.setEnemyBaseHealth(8300);
         sample.setEnemyBaseStatus(1);
         sample.setEnemyBaseShield(1);
-        sample.setOutpostBHealth(1);
-        sample.setOutpostBStatus(1);
+        sample.setOutpostBHealth(640);
+        sample.setOutpostBStatus(4);
         sample.setRobotHealth(QtProtobuf::uint32List{400,200,200,300,400,200,200,300});
         sample.setRobotBullets(QtProtobuf::int32List(1, 1));
         sample.setTotalDamageAlly(1);
@@ -50,8 +93,8 @@ void visitSamples(Visitor visit) {
     }
     {
         GlobalSpecialMechanism sample;
-        sample.setMechanismId(QtProtobuf::uint32List(1, 1));
-        sample.setMechanismTimeSec(QtProtobuf::int32List(1, 1));
+        sample.setMechanismId(QtProtobuf::uint32List{1,3});
+        sample.setMechanismTimeSec(QtProtobuf::int32List{18,-4});
         visit("GlobalSpecialMechanism", sample);
     }
     {
@@ -143,31 +186,22 @@ void visitSamples(Visitor visit) {
         visit("PenaltyInfo", sample);
     }
     {
-        RobotPathPlanInfo sample;
-        sample.setIntention(1);
-        sample.setStartPosX(1);
-        sample.setStartPosY(1);
-        sample.setOffsetX(QtProtobuf::int32List(49, 1));
-        sample.setOffsetY(QtProtobuf::int32List(49, 1));
-        sample.setSenderId(1);
-        visit("RobotPathPlanInfo", sample);
+        visit("RobotPathPlanInfo", sentryPath(false));
     }
     {
         MapClickInfo sample;
-        sample.setIsSendAll(1);
-        sample.setRobotId(QByteArray::fromHex("01070000000000"));
+        sample.setIsSendAll(2);
+        sample.setRobotId(QByteArray::fromHex("00000000000000"));
         sample.setMode(1);
-        sample.setEnemyId(1);
-        sample.setAscii(1);
+        sample.setEnemyId(0);
+        sample.setAscii(0);
         sample.setType(1);
-        sample.setMapX(1.5f);
-        sample.setMapY(1.5f);
+        sample.setMapX(16.5f);
+        sample.setMapY(8.8f);
         visit("MapClickInfo", sample);
     }
     {
-        RadarInfoToClient sample;
-        sample.setRadarSingleRobotInfo(QtProtobuf::uint32List(24, 1));
-        visit("RadarInfoToClient", sample);
+        visit("RadarInfoToClient", radarFrame(0,false));
     }
     {
         CustomByteBlock sample;

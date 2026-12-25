@@ -10,7 +10,10 @@ StateSnapshot StateReader::snapshot() const {
     currentState.stateRevision = stateRevision_;
     currentState.robotSnapshots = robotStateStore_.snapshots();
     if (match_) currentState.matchSnapshot=match_->snapshot();
-    if (battlefield_) currentState.robotPositions=battlefield_->snapshots();
+    if (battlefield_) {
+        currentState.robotPositions=battlefield_->snapshots();
+        currentState.map=battlefield_->mapSnapshot();
+    }
     return currentState;
 }
 

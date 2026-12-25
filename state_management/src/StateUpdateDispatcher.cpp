@@ -35,6 +35,7 @@ void StateUpdateDispatcher::setSession(SessionGeneration generation,bool connect
 }
 bool StateUpdateDispatcher::accepts(const DataSourceInfo& source) const {
     return connected_ && boundRobot_.value && source.receivedAt && source.sourceRobotId &&
+        (!roundStart_ || *source.receivedAt >= *roundStart_) &&
         *source.sourceRobotId==boundRobot_ && source.sessionGeneration==generation_;
 }
 bool StateUpdateDispatcher::apply(const StateUpdate& update) {
@@ -65,6 +66,10 @@ bool StateUpdateDispatcher::apply(const StateUpdate& update) {
         change.category=StateCategory::Position;
         change.robotId=position->robotId;
         accepted=battlefield_.apply(*position,change.fields);
+    } else if (auto map=std::get_if<MapUpdate>(&update)) {
+        if (!accepts(map->sourceInfo)) return false;
+        change.category=StateCategory::Position;
+        accepted=battlefield_.apply(*map,change.fields);
     }
     if (change.fields.visible()) reader_.notifyStateChanged(change);
     return accepted;

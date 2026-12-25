@@ -6,11 +6,12 @@
  */
 #pragma once
 
+#include <optional>
 #include <string>
 #include <vector>
 
 namespace terminal {
-struct CartesianPosition { double xMeters = 0; double yMeters = 0; double zMeters = 0; };
+struct CartesianPosition { double xMeters = 0; double yMeters = 0; std::optional<double> zMeters; };
 struct JointMeasurement { std::string jointId; double positionRadians = 0; };
 struct JointTarget { std::string jointId; double positionRadians = 0; };
 struct CoordinateFrame { std::string frameId; std::string calibrationVersion; };

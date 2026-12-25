@@ -13,6 +13,7 @@ AppBootstrap::~AppBootstrap() {
     expiryTimer_.stop();
     mqttTransport_.setCallbacks({});
     mqttTransport_.stop();
+    stateReader_.unsubscribe(mapSubscription_);
     stateReader_.unsubscribe(matchSubscription_);
     stateReader_.unsubscribe(subscriptionId_);
 }
@@ -30,7 +31,24 @@ bool AppBootstrap::start(const AppConfig& config, const QString& videoPath) {
         });
 
     const bool simulation = config.mqttEndpoint.session.runMode == RunMode::Simulation;
-    messagePanel_.submit = [this, simulation](const CommandIntent& command) {
+    protocolCodec_.setMapCalibration(config.mapCalibration);
+    mqttTransport_.setMapRole(config.mapRole);
+    mapViewModel_.configure(robotId,config.mapRole,config.mapCalibration);
+    mapSubscription_ = stateReader_.subscribeChanges(state_management::StateCategory::Position,
+        [this](const state_management::StateChange& change) {
+            if (change.category==state_management::StateCategory::All) emit mapViewModel_.resetSelection();
+            mapViewModel_.updateFromSnapshot(stateReader_.snapshot());
+        });
+    QObject::connect(&messagePanel_,&MessagePanel::stateChanged,&mapViewModel_,[this] {
+        const auto status=messagePanel_.status();
+        mapViewModel_.updateGlobalStatus(status.value("GlobalUnitStatus").toMap(),messagePanel_.teamHealth(),
+                                         status.value("GlobalSpecialMechanism").toMap());
+    });
+    messagePanel_.submit = [this, simulation, robotId, role=config.mapRole](const CommandIntent& command) {
+        if (const auto* mark=std::get_if<MapMarkIntent>(&command.payload);
+            mark && !maySendMark(*mark,role,robotId.value))
+            return OperationStatus::failure({OperationErrorCode::PermissionDenied,
+                "地图标记不符合当前角色、接收方或目标限制"});
         const auto encoded = protocolCodec_.encode(command);
         if (!encoded.ok()) return OperationStatus::failure(encoded.error());
         const auto& packet = encoded.value();
@@ -45,6 +63,8 @@ bool AppBootstrap::start(const AppConfig& config, const QString& videoPath) {
     context->setContextProperty("videoEnabled", !videoPath.isEmpty());
     context->setContextProperty("videoPresenter", &videoPresenter_);
     context->setContextProperty("messagePanel", &messagePanel_);
+    context->setContextProperty("mapGeometry", &mapGeometry_);
+    context->setContextProperty("mapViewModel", &mapViewModel_);
     context->setContextProperty("competitionMode", !simulation && config.networkEnabled);
     context->setContextProperty("matchViewModel", &matchViewModel_);
     context->setContextProperty("robotViewModel", &robotViewModel_);

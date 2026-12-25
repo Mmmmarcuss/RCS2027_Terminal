@@ -33,6 +33,33 @@ OperationResult<AppConfig> AppConfigLoader::load(const QString& path) {
     if (!validHost || port <= 0 || port > 65535 || clientId.isEmpty()
         || robotId <= 0 || robotId > std::numeric_limits<std::uint32_t>::max() || timeout <= 0)
         return ConfigResult::failure({OperationErrorCode::InvalidArgument, "Check MQTT settings, boundRobotId and robotFieldTimeoutMs"});
+    const auto map=profile.value("map").toObject();
+    const auto role=map.value("role").toString(competition?"observer":"gunner");
+    if (role=="gunner") config.mapRole=MapRole::Gunner;
+    else if (role=="semiAutomatic") config.mapRole=MapRole::SemiAutomatic;
+    else if (role!="observer")
+        return ConfigResult::failure({OperationErrorCode::InvalidArgument,"Unknown map role"});
+    auto& calibration=config.mapCalibration;
+    auto readNumber=[&](const char* key,double& value,double low,double high) {
+        if (!map.contains(key)) return true;
+        if (!map.value(key).isDouble()) return false;
+        value=map.value(key).toDouble();
+        return value>=low && value<=high;
+    };
+    auto readBool=[&](const char* key,bool& value) {
+        if (!map.contains(key)) return true;
+        value=map.value(key).toBool();
+        return map.value(key).isBool();
+    };
+    if ((profile.contains("map") && !profile.value("map").isObject()) ||
+        (map.contains("role") && !map.value("role").isString()) ||
+        !readNumber("positionMetersPerUnit",calibration.positionMetersPerUnit,0.0001,10) ||
+        !readNumber("markMetersPerUnit",calibration.markMetersPerUnit,0.0001,10) ||
+        !readNumber("pathMetersPerOffset",calibration.pathMetersPerOffset,0.0001,10) ||
+        !readNumber("northOffsetDegrees",calibration.northOffsetDegrees,-360,360) ||
+        !readBool("yawClockwise",calibration.yawClockwise) ||
+        !readBool("pathOffsetsFromPrevious",calibration.pathOffsetsFromPrevious))
+        return ConfigResult::failure({OperationErrorCode::InvalidArgument,"Invalid map calibration"});
     auto& endpoint = config.mqttEndpoint;
     endpoint.host = host.toStdString();
     endpoint.port = static_cast<std::uint16_t>(port);

@@ -2,6 +2,15 @@
   "description": "本机接收演示，显式选择模拟模式后启用。",
   "mode": "simulation",
   "networkEnabled": true,
+  "map": {
+    "role": "gunner",
+    "positionMetersPerUnit": 1,
+    "markMetersPerUnit": 1,
+    "pathMetersPerOffset": 0.1,
+    "pathOffsetsFromPrevious": false,
+    "yawClockwise": true,
+    "northOffsetDegrees": 0
+  },
   "mqtt": {
     "host": "127.0.0.1",
     "port": 18883,

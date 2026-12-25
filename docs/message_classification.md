@@ -113,7 +113,7 @@ T 为终端，S 为服务器，R 为机器人。前八组为终端接收，第�
 
 ### RobotPathPlanInfo
 
-**BattlefieldStateStore** · 用于地图路径。按发送方更新路径，两轴长度必须一致。保留原始偏移，增量计算规则待核验。
+**BattlefieldStateStore** · 按发送方保留最新路径。两轴各 49 项。消息面板保留原始偏移，地图按配置换算成米。
 
 | 字段用途 | 编号、原始字段名与类型 |
 |---|---|
@@ -125,7 +125,7 @@ T 为终端，S 为服务器，R 为机器人。前八组为终端接收，第�
 
 ### RadarInfoToClient
 
-**BattlefieldStateStore** · 用于雷达调试、地图。暂存原始条目。项目标为 provisional，核实线格式前禁止生成正式目标坐标。
+**BattlefieldStateStore** · 仅模拟器约定 8 组 X、Y、标志三元组，定位离线时隐藏。正式包保留原始字节，核实外层格式前不生成目标坐标。
 
 | 字段用途 | 编号、原始字段名与类型 |
 |---|---|
@@ -193,7 +193,7 @@ T 为终端，S 为服务器，R 为机器人。前八组为终端接收，第�
 
 ### MapClickInfo
 
-**TerminalEventStore** · 用于地图、指挥页。追加标记事件，地图按展示时限清理。保留原始接收对象字节。
+**SessionState / BattlefieldStateStore** · 事件记录保留收到的标记，地图只展示 5 秒。编号标记跟随有效定位，位置未知时只显示编号。
 
 | 字段用途 | 编号、原始字段名与类型 |
 |---|---|
@@ -372,7 +372,7 @@ T 为终端，S 为服务器，R 为机器人。前八组为终端接收，第�
 
 ### MapClickCmd
 
-**CommandService** · 用于地图交互。校验对象、坐标和发送限制。MapClickInfo 用于展示收到的标记，不能当作逐条确认。
+**MessagePanel / AppBootstrap / MqttTransport** · 地图页与调试面板共用标记校验与限频。MapClickInfo 用于展示收到的标记，不能当作逐条执行确认。
 
 | 字段用途 | 编号、原始字段名与类型 |
 |---|---|

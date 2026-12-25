@@ -22,6 +22,11 @@ int selfTest() {
             return 2;
         }
     }
+    for (int i=0;i<36;++i) {
+        if (!model.valid("RobotPosition",toFields(movingPosition(i,3))) ||
+            !model.valid("RadarInfoToClient",toFields(radarFrame(i,i%2))) ||
+            !model.valid("RobotPathPlanInfo",toFields(sentryPath(i%2)))) return 7;
+    }
     const auto original = model.save();
     model.packets["GameStatus"]["isPaused"] = false;
     model.advance(10);
@@ -49,6 +54,7 @@ class SimulatorWindow final : public QWidget {
     QSpinBox port_;
     QPushButton link_{"连接本机"}, play_{"开始发包"}, pause_{"启动倒计时"};
     QCheckBox feedback_{"模拟指令反馈"}, moving_{"自动移动"}, buff_{"持续增益"};
+    QCheckBox mapDemo_{"地图联调"};
     QComboBox topic_;
     QPlainTextEdit editor_, log_;
     QMap<QString, QDoubleSpinBox*> controls_;
@@ -81,9 +87,9 @@ class SimulatorWindow final : public QWidget {
         refresh();
     }
 
-    void send(const QString& name, bool broken = false) {
+    void send(const QString& name, bool broken = false, const Fields& frame = {}) {
         if (mqtt_.state() != QMqttClient::Connected) { log("请先连接本机 Broker"); return; }
-        const auto bytes = broken ? QByteArray::fromHex("80") : model_.encoders.value(name)(model_.packets[name]);
+        const auto bytes = broken ? QByteArray::fromHex("80") : model_.encoders.value(name)(frame.isEmpty() ? model_.packets[name] : frame);
         const auto wire = QString::fromStdString(Registry::wireTopic(name.toStdString(), true));
         if (bytes.isEmpty() || mqtt_.publish(QMqttTopicName(wire), bytes, 0, false) < 0)
             log("发送失败 " + name);
@@ -115,10 +121,15 @@ class SimulatorWindow final : public QWidget {
         if (seconds > 0) {
             tick_ += seconds * 1000;
             model_.advance(seconds);
-            if (moving_.isChecked()) {
+            if (moving_.isChecked() && !mapDemo_.isChecked()) {
+                // 先按 float 序列化到标准 JSON，避免双精度计算误差导致模拟器拒绝发包。
                 auto& pos = model_.packets["RobotPosition"];
-                pos["x"] = 10 + 5 * std::sin(now / 3000.0);
-                pos["y"] = 8 + 5 * std::cos(now / 3000.0);
+                RobotPosition moving;
+                moving.setX(float(10+5*std::sin(now/3000.0)));
+                moving.setY(float(8+5*std::cos(now/3000.0)));
+                const auto current=toFields(moving);
+                pos["x"]=current.value("x");
+                pos["y"]=current.value("y");
             }
             syncControls();
         }
@@ -128,7 +139,16 @@ class SimulatorWindow final : public QWidget {
             auto& due = due_[it.key()];
             if (now < due) continue;
             due = now - due >= period ? now + period : due + period;
-            send(it.key());
+            if (mapDemo_.isChecked() && it.key()=="RobotPosition") {
+                const auto id=it.value().value("robotId").toInt(3);
+                const double seconds=now/1000.0;
+                send("RobotPosition",false,toFields(movingPosition(seconds,id)));
+                send("RadarInfoToClient",false,toFields(radarFrame(seconds,id>=100)));
+                if (now>=due_["RobotPathPlanInfo"]) {
+                    send("RobotPathPlanInfo",false,toFields(sentryPath(id>=100)));
+                    due_["RobotPathPlanInfo"]=now+4000;
+                }
+            } else send(it.key());
         }
     }
 
@@ -175,12 +195,21 @@ class SimulatorWindow final : public QWidget {
                 return log("场景无效，原数据已保留");
             play_.setChecked(false);
             moving_.setChecked(false);
+            mapDemo_.setChecked(false);
             syncControls();
             showPacket();
         }
         log((save ? "已保存 " : "已加载 ") + path);
     }
 public:
+    // 仅供地图窗口回归测试，连接测试进程已经启动的本机临时端口。
+    void startMapTest(quint16 port) {
+        mapDemo_.setChecked(true);
+        feedback_.setChecked(true);
+        mqtt_.setPort(port);
+        connect(&mqtt_,&QMqttClient::connected,this,[this]{play_.setChecked(true);});
+        mqtt_.connectToHost();
+    }
     int testLoopback() {
         QTcpServer probe;
         if (!probe.listen(QHostAddress::LocalHost, 0)) return 10;
@@ -292,6 +321,13 @@ public:
         auto* options = new QHBoxLayout;
         left->addLayout(options);
         options->addWidget(&moving_);
+        options->addWidget(&mapDemo_);
+        mapDemo_.setToolTip("每秒发送移动位置和双方模拟雷达，每 4 秒发送哨兵路线。勾选模拟指令反馈后可测试地图标记。");
+        connect(&mapDemo_,&QCheckBox::toggled,this,[this](bool active) {
+            moving_.setEnabled(!active);
+            due_.remove("RobotPathPlanInfo");
+            if (active) log("地图联调已开启，使用 RobotPosition 的编号，勾选模拟指令反馈可回传标记。");
+        });
         options->addWidget(&buff_);
         options->addWidget(&feedback_);
         left->addStretch();
@@ -302,6 +338,7 @@ public:
         button(files,"恢复样本",[this]{
             play_.setChecked(false);
             moving_.setChecked(false);
+            mapDemo_.setChecked(false);
             model_ = RefereeScenario{};
             syncControls();
             showPacket();
@@ -387,6 +424,12 @@ int main(int argc, char** argv) {
     const auto args = application.arguments();
     const auto test = args.contains("--self-test");
     SimulatorWindow window(18883);
+    if (args.value(1)=="--map-test") {
+        auto port=args.value(2).toUShort();
+        if (!port) return 12;
+        window.startMapTest(port);
+        return application.exec();
+    }
     window.show();
     if (args.contains("--loopback-test")) return window.testLoopback();
     if (test) {

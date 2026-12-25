@@ -244,6 +244,7 @@ bool FfmpegVideoDecoder::decodePacket(const AVPacket* packet, AVFrame* frame, De
 #endif
 
 bool FfmpegVideoDecoder::decodeHevc(const char* data, int size, const FrameCallback& callback) {
+#ifdef TERMINAL_HAS_FFMPEG
     if (!decoderContext_) {
         auto codec = avcodec_find_decoder(AV_CODEC_ID_HEVC);
         if (!codec || !(decoderContext_=avcodec_alloc_context3(codec))) return false;
@@ -269,6 +270,9 @@ bool FfmpegVideoDecoder::decodeHevc(const char* data, int size, const FrameCallb
     av_frame_free(&frame);
     av_frame_free(&skipped);
     return ok;
+#else
+    return reportError("FFmpeg disabled", 0);
+#endif
 }
 
 bool FfmpegVideoDecoder::decodeFile(const FrameCallback& onFrame, const std::atomic<bool>* stopRequested,

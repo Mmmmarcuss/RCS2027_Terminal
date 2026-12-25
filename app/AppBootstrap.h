@@ -3,6 +3,8 @@
 #pragma once
 #include "AppConfigLoader.h"
 #include "MessagePanel.h"
+#include "terminal/view_models/MapCoordinateTransform.h"
+#include "terminal/view_models/MapViewModel.h"
 #include "terminal/view_models/MatchViewModel.h"
 #include "terminal/video/VideoReceiver.h"
 #include "terminal/view_models/VideoPresenter.h"
@@ -34,6 +36,9 @@ private:
     view_models::RobotViewModel robotViewModel_;
     view_models::LinkStatusViewModel linkStatusViewModel_;
     view_models::MatchViewModel matchViewModel_;
+    view_models::MapCoordinateTransform mapGeometry_;
+    view_models::MapViewModel mapViewModel_;
+    SubscriptionId mapSubscription_ = 0;
     SubscriptionId matchSubscription_ = 0;
     SubscriptionId subscriptionId_ = 0;
     transport::MqttTransport mqttTransport_;

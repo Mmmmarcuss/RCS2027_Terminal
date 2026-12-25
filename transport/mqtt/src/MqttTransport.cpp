@@ -179,9 +179,10 @@ OperationStatus MqttTransport::publish(const MqttPublishRequest& request) {
     const QByteArray data(reinterpret_cast<const char*>(request.payload.data()), request.payload.size());
     const auto id = mqttClient_->publish(QMqttTopicName(QString::fromStdString(request.topic)), data, qos, false);
     if (id < 0) return OperationStatus::failure({OperationErrorCode::IoError, "MQTT publish failed"});
-    // 地图使用半自动模式的保守间隔。流式数据不排队补发。
+    // 标记按角色限频，调试面板与地图共用时间戳。流式数据不排队补发。
     const bool stream = *it == "KeyboardMouseControl" || *it == "CustomControl";
-    next = now + (stream ? nanoseconds(13333334) : milliseconds(*it == "MapClickCmd" ? 3000 : 100));
+    const auto markInterval = mapRole_==MapRole::Gunner ? 500 : 3000;
+    next = now + (stream ? nanoseconds(13333334) : milliseconds(*it == "MapClickCmd" ? markInterval : 100));
     if (qos) pending_[id] = request.requestId;
     if (callbacks_.deliveryUpdated)
         callbacks_.deliveryUpdated({request.requestId, sessionGeneration_, MqttDeliveryStage::Submitted, now, {}});

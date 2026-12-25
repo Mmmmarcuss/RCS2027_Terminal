@@ -12,6 +12,7 @@ add_library(contracts_header_checks OBJECT
     contracts/standalone_header_tests/CheckStateTypes.cpp
     contracts/standalone_header_tests/CheckEventTypes.cpp
     contracts/standalone_header_tests/CheckCommandTypes.cpp
+    contracts/standalone_header_tests/CheckMapTypes.cpp
     contracts/standalone_header_tests/CheckMqttTransportTypes.cpp
     contracts/standalone_header_tests/CheckVideoTypes.cpp
     contracts/standalone_header_tests/CheckDeviceInputTypes.cpp
@@ -37,6 +38,10 @@ target_link_libraries(robot_state_test PRIVATE terminal_state_management)
 add_test(NAME robot_state COMMAND robot_state_test)
 
 if(RCS_BUILD_APP)
+    add_executable(map_test map/MapTest.cpp)
+    target_link_libraries(map_test PRIVATE terminal_app terminal_message_schema)
+    add_test(NAME map_core COMMAND map_test)
+
     add_executable(session_state_test state_management/SessionStateTest.cpp)
     target_link_libraries(session_state_test PRIVATE Qt6::Core terminal_state_management terminal_message_schema)
     add_test(NAME session_state COMMAND session_state_test)
@@ -60,7 +65,13 @@ if(RCS_BUILD_APP)
 
     find_program(MOSQUITTO_EXECUTABLE mosquitto HINTS "$ENV{ProgramFiles}/mosquitto")
     if(MOSQUITTO_EXECUTABLE)
-        find_package(Qt6 REQUIRED COMPONENTS Network)
+        find_package(Qt6 REQUIRED COMPONENTS Network Test)
+        add_executable(map_window_test integration/MapWindowTest.cpp)
+        target_link_libraries(map_window_test PRIVATE terminal_app Qt6::Network Qt6::Test)
+        add_dependencies(map_window_test RefereeSimulator)
+        add_test(NAME map_window COMMAND map_window_test "${MOSQUITTO_EXECUTABLE}" $<TARGET_FILE:RefereeSimulator>)
+        set_tests_properties(map_window PROPERTIES TIMEOUT 50
+            ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software;QT_FORCE_STDERR_LOGGING=1")
         add_executable(simulation_window_test integration/SimulationWindowTest.cpp)
         target_link_libraries(simulation_window_test PRIVATE terminal_app Qt6::Network)
         add_dependencies(simulation_window_test RobotStatusSimulator)

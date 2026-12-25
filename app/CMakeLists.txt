@@ -7,6 +7,7 @@ target_link_libraries(terminal_app PUBLIC Qt6::Quick terminal_protocol2027
     terminal_state_management terminal_view_models terminal_transport_mqtt terminal_ui terminal_video)
 qt_add_resources(terminal_app qml_resources PREFIX "/" BASE "${PROJECT_SOURCE_DIR}" FILES
     "${PROJECT_SOURCE_DIR}/config/run_profiles/simulation.example.json"
+    "${PROJECT_SOURCE_DIR}/resources/maps/RMUC2027/battlefield.svg"
     "${PROJECT_SOURCE_DIR}/ui/App.qml"
     "${PROJECT_SOURCE_DIR}/ui/shell/AppShell.qml"
     "${PROJECT_SOURCE_DIR}/ui/shell/GlobalStatusBar.qml"
@@ -16,6 +17,7 @@ qt_add_resources(terminal_app qml_resources PREFIX "/" BASE "${PROJECT_SOURCE_DI
     "${PROJECT_SOURCE_DIR}/ui/pages/commander/CommanderPage.qml"
     "${PROJECT_SOURCE_DIR}/ui/components/VideoView.qml"
     "${PROJECT_SOURCE_DIR}/ui/components/MapView.qml"
+    "${PROJECT_SOURCE_DIR}/ui/components/MapPanel.qml"
     "${PROJECT_SOURCE_DIR}/ui/components/RobotStatusCard.qml"
     "${PROJECT_SOURCE_DIR}/ui/components/AssemblyPanel.qml"
     "${PROJECT_SOURCE_DIR}/ui/components/SentryPanel.qml"

@@ -24,7 +24,7 @@ bool mergeField(FieldState<T>& field, const std::optional<T>& value,
     }
     if constexpr (std::is_same_v<T,CartesianPosition>) {
         if (!std::isfinite(value->xMeters) || !std::isfinite(value->yMeters)
-            || !std::isfinite(value->zMeters)) return false;
+            || (value->zMeters && !std::isfinite(*value->zMeters))) return false;
     }
     auto& v = field.sourceAndValidity;
     if (v.lastValidReceivedAt && (source.sessionGeneration < v.sourceInfo.sessionGeneration ||

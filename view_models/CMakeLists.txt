@@ -4,6 +4,7 @@ add_library(terminal_view_models STATIC
     src/MatchViewModel.cpp
     src/RobotViewModel.cpp
     src/MapViewModel.cpp
+    src/MapCoordinateTransform.cpp
     src/HeavyRobotViewModel.cpp
     src/CommandViewModel.cpp
     src/LinkStatusViewModel.cpp
@@ -12,6 +13,8 @@ add_library(terminal_view_models STATIC
 target_link_libraries(terminal_view_models PUBLIC terminal::contracts)
 target_include_directories(terminal_view_models PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include")
 target_sources(terminal_view_models PRIVATE
+    include/terminal/view_models/MapViewModel.h
+    include/terminal/view_models/MapCoordinateTransform.h
     include/terminal/view_models/MatchViewModel.h
     include/terminal/view_models/VideoPresenter.h
     include/terminal/view_models/RobotViewModel.h

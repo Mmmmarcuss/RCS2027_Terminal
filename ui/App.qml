@@ -5,8 +5,8 @@ import "shell"
 
 Window {
     visible: true
-    width: 1024
-    height: 680
+    width: Math.min(1240, Math.max(minimumWidth, Screen.desktopAvailableWidth - 32))
+    height: Math.min(790, Math.max(minimumHeight, Screen.desktopAvailableHeight - 60))
     minimumWidth: 680
     minimumHeight: 550
     color: "#101822"

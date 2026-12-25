@@ -4,9 +4,20 @@ import QtQuick
 import QtQuick.Controls.Basic
 import QtQuick.Layouts
 import "../pages/operator"
+import "../components"
 
 Item {
-    anchors.margins: 32
+    id: shell
+    anchors.margins: 18
+    function showMap() {
+        toggle.checked = false
+        mapToggle.checked = true
+    }
+    Shortcut {
+        sequence: "M"
+        enabled: !toggle.checked && !battlefield.opened
+        onActivated: mapToggle.checked = !mapToggle.checked
+    }
     Connections {
         target: Qt.application
         function onStateChanged() {
@@ -15,22 +26,50 @@ Item {
     }
     Text {
         id: modeLabel
+        anchors.verticalCenter: toggle.verticalCenter
+        width: toggle.x - 8
+        elide: Text.ElideRight
         color: "#a7c6df"
         text: typeof udpVideo !== "undefined" && udpVideo ? "UDP 图传  /  操作手" : videoEnabled ? "本地视频  /  操作手" : competitionMode ? "正式连接配置  /  操作手" : simulationEnabled ? "本机模拟  /  操作手" : "离线预览  /  操作手"
-        font.pixelSize: 17
+        font.pixelSize: shell.width < 760 ? 14 : 17
     }
     Text {
         anchors.right: parent.right
+        anchors.verticalCenter: toggle.verticalCenter
         objectName: "connectionLabel"
         text: "MQTT  ·  " + linkStatusViewModel.connectionText
         color: "#deebf5"
+        width: parent.width - mapToggle.x - mapToggle.width - 8
+        horizontalAlignment: Text.AlignRight
+        fontSizeMode: Text.HorizontalFit
+        minimumPixelSize: 10
         font.pixelSize: 16
     }
-    Button {
+    component ModeButton: Button {
+        id: button
+        implicitWidth: Math.max(78,contentItem.implicitWidth + 26)
+        implicitHeight: 34
+        background: Rectangle {
+            radius: 5
+            color: button.checked ? "#19524f" : button.hovered ? "#2d475c" : "#203142"
+            border.color: button.checked ? "#59bfae" : button.visualFocus ? "#e5faff" : "#2d4354"
+        }
+        contentItem: Text {
+            text: button.text
+            font { pixelSize: 14; weight: Font.DemiBold }
+            color: button.checked ? "#9bf4df" : "#c4d7e6"
+            horizontalAlignment: Text.AlignHCenter
+            verticalAlignment: Text.AlignVCenter
+        }
+    }
+    ModeButton {
         id: toggle
-        anchors.horizontalCenter: parent.horizontalCenter
+        x: (parent.width - width - fieldButton.width - mapToggle.width - 12) / 2
         checkable: true
-        onCheckedChanged: messagePanel.stopStream()
+        onCheckedChanged: {
+            messagePanel.stopStream()
+            if (checked) mapToggle.checked = false
+        }
         text: checked ? (videoEnabled ? "返回视频" : "返回机器人状态") : "裁判系统消息"
     }
     Text {
@@ -45,11 +84,26 @@ Item {
         color: "#deebf5"
         text: matchViewModel.summary
     }
-    Button {
+    ModeButton {
+        id: fieldButton
         anchors.left: toggle.right
         anchors.leftMargin: 6
         text: "战场"
         onClicked: battlefield.open()
+    }
+    ModeButton {
+        id: mapToggle
+        objectName: "mapToggle"
+        anchors.left: fieldButton.right
+        anchors.leftMargin: 6
+        checkable: true
+        text: checked ? "返回操作页" : "地图  M"
+        onCheckedChanged: {
+            if (checked) {
+                messagePanel.stopStream()
+                toggle.checked = false
+            }
+        }
     }
     Popup {
         id: battlefield
@@ -105,15 +159,21 @@ Item {
                     readOnly: true
                     color: "#ccddee"
                     property var robot: messagePanel.status.RobotStaticStatus || ({})
-                    text: JSON.stringify(category.currentIndex===0 ? messagePanel.status :
+                    text: !battlefield.visible ? "" : JSON.stringify(category.currentIndex===0 ? messagePanel.status :
                         category.currentIndex===1 ? messagePanel.history :
                         messagePanel.attributes(boundRobotId%100,robot.level||0,robot.performanceSystemChassis||0,robot.performanceSystemShooter||0,-1),null,2)
                 }
             }
         }
     }
+    MapPanel {
+        objectName: "mapPanel"
+        visible: mapToggle.checked
+        anchors { top: matchBar.bottom; topMargin: 10; bottom: parent.bottom; left: parent.left; right: parent.right }
+    }
     OperatorPage {
-        visible: !toggle.checked
+        visible: !toggle.checked && !mapToggle.checked
+        onOpenMap: shell.showMap()
         anchors { top: matchBar.bottom; topMargin: 10; bottom: parent.bottom; left: parent.left; right: parent.right }
     }
     RowLayout {

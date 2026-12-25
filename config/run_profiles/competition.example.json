@@ -2,6 +2,15 @@
   "description": "请填写实际机器人编号和同值字符串 clientId，并显式打开 networkEnabled。终端网卡配置 192.168.12.2。",
   "mode": "competition",
   "networkEnabled": false,
+  "map": {
+    "role": "observer",
+    "positionMetersPerUnit": 1,
+    "markMetersPerUnit": 1,
+    "pathMetersPerOffset": 0.1,
+    "pathOffsetsFromPrevious": false,
+    "yawClockwise": true,
+    "northOffsetDegrees": 0
+  },
   "mqtt": {"host": "192.168.12.1", "port": 3333, "clientId": ""},
   "boundRobotId": null,
   "robotFieldTimeoutMs": 500

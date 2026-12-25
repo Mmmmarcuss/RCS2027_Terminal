@@ -38,6 +38,23 @@ int main(int argc, char** argv) {
     QGuiApplication qtApplication(argc, argv);
     const auto args = qtApplication.arguments();
     if (args.size() != 3) return 1;
+    // 同一轮 QML 读取跨过 500 ms 的过期时刻时，字段要等刷新通知才消失。
+    {
+        terminal::app::MessagePanel panel;
+        panel.boundId = 3;
+        panel.updateLink({terminal::ConnectionState::Connected, 1});
+        terminal::DecodedMessageContents sample;
+        sample.messageName = "RobotDynamicStatus";
+        sample.fieldsJson = R"({"current_health":90})";
+        panel.receive(sample);
+        if (!waitUntil([&] { return panel.status().contains("RobotDynamicStatus"); })) return 54;
+        const auto status = panel.status();
+        const auto health = panel.teamHealth();
+        QThread::msleep(550);
+        if (panel.status() != status || panel.teamHealth() != health) return 55;
+        if (!waitUntil([&] { return !panel.status().contains("RobotDynamicStatus"); })
+            || panel.teamHealth() == health) return 56;
+    }
     QTcpServer portProbe;
     if (!portProbe.listen(QHostAddress::LocalHost, 0)) return 2;
     const auto port = portProbe.serverPort();
@@ -139,9 +156,10 @@ int main(int argc, char** argv) {
             qWarning() << name << panel.delivery();
             return 43;
         }
+        // 紧接首次发送检查限频，不把其余命令和 Broker 响应耗时计入 500 ms。
+        if (name=="MapClickCmd" && panel.send(name, panel.sample(name))) return 44;
     }
     if (!waitUntil([&] { return panel.delivery().contains("Broker"); }, 1000)) return 47;
-    if (panel.send("MapClickCmd", panel.sample("MapClickCmd"))) return 44;
     QByteArray log;
     if (!waitUntil([&] {
         log += simulator.readAllStandardError();

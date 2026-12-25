@@ -34,6 +34,22 @@
 - 使用方：地图、机械臂反馈和未来控制目标使用这些类型，避免接收方猜测单位。
 - 注意：这里只保存坐标和角度；不计算机械臂运动，不负责地图坐标转换。
 
+### MapTypes.h
+
+- 地图内部用米。底图长 28 米、宽 15 米，原点在红方补给站侧的围挡交点，X 指向蓝方，Y 指向红方停机坪。切换视角只旋转显示。建筑位置参考 2027 超级对抗赛规则手册图 4-5。
+- `MapUpdate` 表示一条新路线、一次雷达扫描或一个收到的标记。`MapSnapshot` 保存仍在显示时限内的数据。直接定位沿用 `RobotPositionSnapshot`，高度可缺省。未知位置不画点。
+- `MapCalibration` 在配置文件的 `map` 项中读取。以下默认值用于本机联调，现场仍需对照已知位置复核。
+
+| 配置 | 默认 | 含义 |
+|---|---|---|
+| positionMetersPerUnit | 1 | 定位原值乘以此数得到米 |
+| markMetersPerUnit | 1 | 收到标记乘以此数得到米，发出时反向换算 |
+| pathMetersPerOffset | 0.1 | 路线偏移量每单位的米数。起点固定用分米 |
+| pathOffsetsFromPrevious | false | MQTT 协议第 65 页写明相对起点，改成 true 时按前一点累计 |
+| yawClockwise | true | 正角暂按顺时针，原始 yaw 单位为度 |
+| northOffsetDegrees | 0 | 正北在红方左视角下相对于屏幕向上的顺时针偏角 |
+| role | 模拟 gunner，正式 observer | 云台手 gunner、半自动操作手 semiAutomatic、只读 observer |
+
 ### StateTypes.h
 
 - 用途：规定解析出的新状态，以及程序已经保存的当前状态，分别长什么样。

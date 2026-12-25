@@ -98,7 +98,7 @@ public:
             int id=data["robotId"].toInt(bound);
             if(id!=bound) topic+=QString("/%1").arg(id);
         }
-        if(topic=="RobotRespawnStatus" || topic=="TechCoreMotionStateSync")
+        if(topic=="RobotRespawnStatus" || topic=="TechCoreMotionStateSync" || topic=="GlobalSpecialMechanism")
             groups_.remove(topic);
         const int ttl=topic=="RobotDynamicStatus"?500:topic=="GameStatus"?1000:3000;
         for(auto it=data.begin();it!=data.end();++it)

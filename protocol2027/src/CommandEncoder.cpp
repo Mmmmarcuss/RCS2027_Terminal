@@ -9,19 +9,6 @@ namespace terminal::protocol {
 namespace {
 using EncodeResult = OperationResult<EncodedMqttCommand>;
 
-bool validMapMark(const MapMarkIntent& v) {
-    if (v.sendScope > 2 || v.mode < 1 || v.mode > 4 || v.markType < 1 || v.markType > 2
-        || !std::isfinite(v.mapX) || !std::isfinite(v.mapY) || (v.markType == 2 && !v.enemyId)
-        || (!v.sendScope && !v.robotIds.front())) return false;
-    bool padding = false;
-    for (auto id : v.robotIds) {
-        if (!id) padding = true;
-        else if (padding) return false;
-    }
-    return v.mode != 4 || (v.ascii >= 'C' && v.ascii <= 'L') || v.ascii == 'N'
-        || v.ascii == 'O' || (v.ascii >= 'Q' && v.ascii <= 'Z');
-}
-
 template<class Packet>
 EncodeResult serializeCommand(const char* name, const Packet& packet, MqttQos qos) {
     QProtobufSerializer serializer;
@@ -56,7 +43,7 @@ OperationResult<EncodedMqttCommand> ProtocolCodec::encode(const CommandIntent& c
     }
     if (const auto* intent = std::get_if<MapMarkIntent>(&command.payload)) {
         const auto& v = *intent;
-        if (!(validMapMark(v)))
+        if (!arena::validMark(v) || !(mapCalibration_.markMetersPerUnit>0))
             return EncodeResult::failure({OperationErrorCode::InvalidArgument, "Invalid MapClickCmd"});
         MapClickCmd packet;
         packet.setIsSendAll(v.sendScope);
@@ -65,8 +52,8 @@ OperationResult<EncodedMqttCommand> ProtocolCodec::encode(const CommandIntent& c
         packet.setEnemyId(v.enemyId);
         packet.setAscii(v.ascii);
         packet.setType(v.markType);
-        packet.setMapX(v.mapX);
-        packet.setMapY(v.mapY);
+        packet.setMapX(float(v.mapX/mapCalibration_.markMetersPerUnit));
+        packet.setMapY(float(v.mapY/mapCalibration_.markMetersPerUnit));
         return serializeCommand("MapClickCmd", packet, MqttQos::AtLeastOnce);
     }
     if (const auto* intent = std::get_if<AssemblyIntent>(&command.payload)) {
